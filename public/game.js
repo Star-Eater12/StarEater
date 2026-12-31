@@ -180,7 +180,15 @@ function wake(){
 let [x,y]=edge(min(W,H)/U/zoom*.37),hp=[44,105,185][phase%3]+floor(phase/3)*85;
 boss={x,y,kind:'sun',born:age,r:54+(phase%3)*8,hp,max:hp,fire:2.1,flash:0,hit:0,turn:0};enemies.push(boss);shots=[];mines=[];p.cd=0;p.hp=min(p.max,p.hp+1);message('DASH THROUGH THE SUN',gold,2.4);tone(140,46,1,.1,'triangle')
 }
-function burst(x,y,col,n=10,s=155){for(let i=0;i<n;i++){let a=random()*TAU,v=rand(30,s),life=rand(.17,.55);fx.push({x,y,vx:cos(a)*v,vy:sin(a)*v,life,max:life,col,r:rand(1.2,3.8)})}}
+function onBeat(big,draw){
+ if(typeof soundtrack==='undefined')draw();
+ else soundtrack.accent(big,draw)
+}
+function burst(x,y,col,n=10,s=155){
+ if(n<10)return sparks(x,y,col,n,s);
+ onBeat(n>=32,()=>sparks(x,y,col,n,s))
+}
+function sparks(x,y,col,n,s){for(let i=0;i<n;i++){let a=random()*TAU,v=rand(30,s),life=rand(.17,.55);fx.push({x,y,vx:cos(a)*v,vy:sin(a)*v,life,max:life,col,r:rand(1.2,3.8)})}}
 function wave(x,y,r,col){fx.push({x,y,r,col,life:.36,max:.36,wave:true})}
 function hurt(e,d){
 if(mode!=='play'||e.hp<=0)return;
@@ -190,7 +198,12 @@ if(e.shield){
 }
 e.hp-=d;e.flash=.1;
 if(e.hp>0)return;
-burst(e.x,e.y,e===boss?gold:pink,e===boss?80:16,300);shake=max(shake,4);tone(145,39,.2,.06,'triangle');
+const sun=e===boss;
+onBeat(sun,()=>{
+ sparks(e.x,e.y,sun?gold:pink,sun?80:16,300);
+ tone(145,39,.2,.045,'triangle')
+});
+shake=max(shake,4);
 if(e===boss){
 collapse={x:e.x,y:e.y,r:e.r,q:0};phase++;meta.suns++;boss=null;shots=[];mines=[];p.hp=p.max;p.inv=2;
 if(phase===1)p.skills[0]++;
@@ -220,7 +233,8 @@ let d=hypot(x,y);if(d){dirX=x/d;dirY=y/d}
 p.dash=.28;p.heat=1;
  p.vx=p.vx*.48+dirX*176;p.vy=p.vy*.48+dirY*176;p.inv=max(p.inv,.43);p.cooldown=p.cd=max(.65,2.25-.18*perk(2)-.32*p.skills[3])*(runRule===1?.65:1);p.dx=dirX;p.dy=dirY;
 for(let e of enemies)e.rammed=false;
-tone(440,44,.24,.1,'triangle');wave(p.x,p.y,85,mint);shake=3
+tone(260,44,.24,.064,'triangle');wave(p.x,p.y,85,mint);shake=3;
+if(typeof soundtrack!=='undefined'&&meta.music)soundtrack.accent(false,()=>{})
 }
 const dist=e=>hypot(e.x-p.x,e.y-p.y);
 function nearby(r){return enemies.filter(e=>e.hp>0&&dist(e)<r).sort((a,b)=>dist(a)-dist(b))}
@@ -229,8 +243,8 @@ function eat(f){
 p.heat=min(1,p.heat+(f.type===1?.36:.105));
 let n=f.type===1?3:1;if(!boss||p.xp<floor(p.need*.18))p.xp+=n;p.bites++;comboTime=1.35;combo++;peak=max(combo,peak);p.energy=min(24,p.energy+1);p.mass+=n*10*min(5,1+floor(combo/8));
 if(f.type===2)p.hp=min(p.max,p.hp+1);
-tone(330+min(15,combo)*24,800+combo%12*42,.09,.028);
-if(p.skills[6]&&p.bites%5===0){let r=145+p.skills[6]*35;wave(p.x,p.y,r,gold);for(let e of nearby(r))hurt(e,1+p.skills[6])}
+tone(220+min(15,combo)*8,330,.068,.011);
+if(p.skills[6]&&p.bites%5===0){let r=145+p.skills[6]*35;let {x,y}=p;onBeat(true,()=>wave(x,y,r,gold));for(let e of nearby(r))hurt(e,1+p.skills[6])}
 }
 // Fixed-step flight. Thrust is bounded; drag and braking act on momentum.
 function flight(dt){
@@ -419,6 +433,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){space.stop
 let accumulated=0;
 function frame(now){
 let dt=min(.08,(now-last)/1000);last=now;clock+=dt;
+if(typeof soundtrack!=='undefined')soundtrack.flush();
 if(mode==='intro'||mode==='vault')titleArt();
 else if(mode==='play'){accumulated+=dt;
  while(accumulated>=1/120&&mode==='play'){step(1/120);accumulated-=1/120}

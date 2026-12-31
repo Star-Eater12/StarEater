@@ -5,6 +5,15 @@ const source=name=>fs.readFileSync(require.resolve('../public/'+name+'.js'),'utf
 let idOptions,buttonOptions,initializations=0,configRequests=0,posts=0,timeoutId=0;
 const noop=()=>{},timers=new Map(),storage=new Map(),listeners={};
 const mockAudio={paused:true,pause(){this.paused=true},play(){this.paused=false;return Promise.resolve()}};
+const sounds=[],levels=[];
+function param(){return {value:0,setValueAtTime:noop,linearRampToValueAtTime:noop,exponentialRampToValueAtTime:noop,
+ setTargetAtTime:v=>levels.push(v)}}
+function node(){return {connect:noop,frequency:param(),gain:param(),detune:param(),Q:param(),
+ threshold:param(),ratio:param(),playbackRate:param(),start:t=>sounds.push(t),stop:noop}}
+const ctx={state:'running',currentTime:0,sampleRate:24000,createGain:node,createOscillator:node,
+ createBiquadFilter:node,createBufferSource:node,createConvolver:node,createDynamicsCompressor:node,
+ createBuffer:(n,size)=>({length:size,getChannelData:()=>new Float32Array(size)}),
+ decodeAudioData:async()=>({})};
 const elements=new Map();
 function el(id){
  if(!elements.has(id))elements.set(id,{style:{setProperty:noop},hidden:true,isConnected:true,
@@ -18,7 +27,7 @@ const context=vm.createContext({
  location:{protocol:'https:',hostname:'stareater.vercel.app',hash:''},
  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
  document:{getElementById:el,createElement:el,addEventListener:(k,fn)=>(listeners[k]??=[]).push(fn)},
- Audio:function(){return mockAudio},AbortController,
+ AudioContext:function(){return ctx},atob,setInterval:fn=>{ctx.pump=fn;return 1},clearInterval:()=>{ctx.pump=null},AbortController,
  setTimeout:(fn)=>{timers.set(++timeoutId,fn);return timeoutId},clearTimeout:id=>timers.delete(id),
  google:{accounts:{id:{initialize(o){idOptions=o;initializations++},renderButton(el,o){buttonOptions=o}}}},
  fetch:async(path,opts)=>{
@@ -39,7 +48,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  for(const m of html.matchAll(/<script src="\.\/(\w+)\.js"/g))run(source(m[1]));
  assert.equal(run('mode'),'intro');
  assert.match(el('layer').innerHTML,/Launch expedition/);
- assert.equal(mockAudio.paused,true);
+ assert.equal(sounds.length,0);
  // Simulate a device without WebGL. Use a still for reduced motion or unsupported video.
  let drawn,still=false;
  context.Image=class{naturalWidth=1280};
@@ -53,13 +62,31 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  still=false;run('space.title()');assert.equal(el('video').paused,false);
  run('start()');
  assert.equal(el('video').paused,true);
- assert.equal(mockAudio.loop,true);assert.equal(mockAudio.paused,false);
+ assert.ok(ctx.pump);
+ ctx.currentTime=.1;
+ run('p.energy=24;shots=[{x:0,y:0}];pulse()');
+ assert.equal(run('shots.length'),0);
+ assert.equal(run('p.flash'),0);
+ const impact=sounds.at(-1);
+ assert.ok(Math.abs(impact-(.045+60/108/4))<1e-6);
+ ctx.currentTime=impact;run('soundtrack.flush()');
+ assert.equal(run('p.flash'),.48);
+ // Compare the same downbeat with and without a boss.
+ function downbeat(bar){
+  ctx.currentTime=.045+bar*4*60/108-.05;
+  sounds.length=0;ctx.pump();return sounds.length
+ }
+ const quiet=downbeat(16);
+ run('combo=5');const chase=downbeat(32);
+ run('wake()');const combat=downbeat(48);
+ assert.ok(quiet>0 && chase>quiet && combat>chase);
  el('musicVolume').oninput({target:{value:'0'}});
- assert.equal(mockAudio.paused,true);assert.equal(run('muted'),false);
+ assert.equal(ctx.pump,null);assert.equal(run('muted'),false);
+ run('p.energy=24;p.flash=0;pulse()');assert.equal(run('p.flash'),.48);
  el('musicVolume').oninput({target:{value:'29'}});
- assert.equal(mockAudio.volume,.29);
- el('sfx').onclick();assert.equal(run('muted'),true);assert.equal(mockAudio.paused,false);
- el('sound').onclick();assert.equal(run('mode'),'pause');assert.ok(mockAudio.volume<.1);
+ assert.equal(levels.at(-1),.29);
+ el('sfx').onclick();assert.equal(run('muted'),true);assert.ok(ctx.pump);
+ el('sound').onclick();assert.equal(run('mode'),'pause');assert.ok(levels.at(-1)<.1);
  assert.equal(JSON.parse(storage.get('StarEater.save.1')).music,29);
  run('play();finish(false);home();feedback()');await tick();
  assert.equal(configRequests,1);assert.equal(initializations,1);
