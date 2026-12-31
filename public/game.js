@@ -1,0 +1,276 @@
+'use strict';
+const $=id=>document.getElementById(id),canvas=$('sky'),c=canvas.getContext('2d',{alpha:false}),layer=$('layer'),TAU=Math.PI*2,{sin,cos,hypot,atan2,random,floor,max,min,abs,sqrt}=Math;
+const rand=(a,b)=>a+(b-a)*random(),pick=a=>a[floor(random()*a.length)],clamp=(n,a,b)=>max(a,min(n,b)),mint='#79ffda',pink='#ff5586',gold='#ffd77c',violet='#b398ff',ice='#6dd8ff';
+let W,H,D,U,R,clock=0,mode='intro',ac,muted=false,back,stars=[],last=0;
+function disk(x,y,r,col){if(r<=0)return;c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,TAU);c.fill()}
+function ring(x,y,r,col,w=1){if(r<=0)return;c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(x,y,r,0,TAU);c.stroke()}
+function line(x,y,a,b,col,w){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.stroke()}
+function glow(x,y,r,col,alpha=1){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col+'00');c.save();c.globalAlpha*=alpha;c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);c.restore()}
+function path(pts,col){c.beginPath();for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fillStyle=col;c.fill()}
+function make(w,h){let a=document.createElement('canvas');a.width=w;a.height=h;return a}
+function resize(){
+W=innerWidth;H=innerHeight;D=min(2,devicePixelRatio||1);canvas.width=W*D;canvas.height=H*D;U=clamp(min(W/930,H/670),.62,1.65);R=hypot(W,H)/U/2;
+back=make(W*D,H*D);let b=back.getContext('2d');b.scale(D,D);b.fillStyle='#040613';b.fillRect(0,0,W,H);
+for(let i=0;i<80;i++){let x=random()*W,y=H*(.8-.6*x/W)+rand(-H*.27,H*.27),r=rand(.05,.4)*max(W,H),g=b.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,pick(['#5235bd10','#24468d16','#7026a90e','#15699710']));g.addColorStop(1,'#08072100');b.fillStyle=g;b.fillRect(x-r,y-r,r*2,r*2)}
+for(let i=0;i<W*H/600;i++){b.fillStyle=pick(['#8593ff6a','#ffffff61','#86faff50']);b.fillRect(random()*W,random()*H,random()*1.4,1)}
+stars=Array.from({length:180},()=>[random()*W,random()*H,rand(.05,.5),random()*TAU])
+}onresize=resize;resize();
+function audio(){try{if(!ac)ac=new AudioContext();if(ac.state==='suspended')ac.resume()}catch(e){}}
+function tone(f,end,len=.1,amp=.04,type='sine'){if(muted||!ac)return;let a=ac.currentTime,o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(end,a+len);v.gain.setValueAtTime(amp,a);v.gain.exponentialRampToValueAtTime(.0001,a+len);o.connect(v);v.connect(ac.destination);o.start();o.stop(a+len)}
+function toggleSound(){muted=!muted;$('sound').textContent=muted?'SFX OFF':'SFX ON';audio();tone(500,800)}
+function background(x=clock*16,y=0){
+c.setTransform(D,0,0,D,0,0);c.drawImage(back,0,0,W,H);
+for(let [sx,sy,z,a] of stars){let xx=((sx-x*z)%W+W)%W,yy=((sy-y*z)%H+H)%H;c.globalAlpha=.6+.32*sin(clock*1.6+a);disk(xx,yy,z*2.7,'#daeaff');if(z>.46){line(xx-3,yy,xx+3,yy,'#97baff',.6);line(xx,yy-3,xx,yy+3,'#97baff',.6)}}
+c.globalAlpha=1
+}
+const palettes=[['#ffce99','#ff784f','#691e66'],['#80ffe1','#208dc3','#18234f'],['#fac4ff','#9e60ff','#35217a'],['#fff2a1','#f58844','#7f234c']];
+function planet(x,y,r,id,tilt=0){
+let [a,b,d]=palettes[id%4];c.save();c.translate(x,y);c.rotate(tilt);
+if(id===2){c.strokeStyle='#cdabff';c.lineWidth=r*.16;c.beginPath();c.ellipse(0,0,r*1.68,r*.34,0,Math.PI,TAU);c.stroke()}
+let g=c.createRadialGradient(-r*.56,-r*.54,0,-r*.4,-r*.4,r*1.5);g.addColorStop(0,a);g.addColorStop(.52,b);g.addColorStop(.83,d);g.addColorStop(1,'#08091c');disk(0,0,r,g);
+c.save();c.clip();for(let j=0;j<12;j++){c.beginPath();c.ellipse(-r*.2,(j/6-1.6)*r,r*1.7,r*.73,0,0,TAU);c.strokeStyle=j%3?'#09102a21':'#ffffff21';c.lineWidth=r*(.025+(j%4)*.025);c.stroke()}c.restore();
+ring(0,0,r,a+'a1',r*.024);if(id===2){c.beginPath();c.ellipse(0,0,r*1.68,r*.34,0,0,Math.PI);c.strokeStyle='#caabff';c.lineWidth=r*.145;c.stroke()}
+c.restore()
+}
+function hole(x,y,r,hero=false){
+c.save();c.translate(x,y);c.rotate(-.27+.05*sin(clock));
+let hue=hero?'#ff8b57':phase===1?'#cf94ff':phase===2?'#ffbc63':mint;
+glow(0,0,r*3.1,hero?'#df3a9c':'#31aacd',.5);glow(0,0,r*1.65,hue,.88);
+function arcs(front){
+let n=hero?110:26;
+for(let j=0;j<n;j++){
+let q=j/n,rr=r*(1.17+q*q*1.81),a=(j*31.78+clock*(2.5-q*1.7))%TAU;
+let start=front?0:Math.PI;
+c.strokeStyle=q<.22?'#fffbd9':q<.63?hue:hero?'#e062ff':ice;c.globalAlpha=(1-q*.88)*(.45+.44*sin(j*78)**2);c.lineWidth=r*(hero?.009:.04);
+c.beginPath();c.ellipse(0,0,rr,rr*.225,0,start+a*.39,start+a*.39+.61);c.stroke()
+}c.globalAlpha=1}
+arcs(false);disk(0,0,r*1.06,'#02020a');ring(0,0,r*1.08,hue,r*.1);ring(0,0,r*1.035,'#fffce4',r*.042);
+if(hero){for(let j=0;j<22;j++){c.beginPath();c.arc(0,0,r*(1.11+j*.012),Math.PI+.2+j*.02,TAU-j*.021);c.lineWidth=r*.014;c.strokeStyle='rgba(255,176,106,'+(.65-j*.028)+')';c.stroke()}}
+arcs(true);c.restore()
+}
+function titleArt(){
+background();let mobile=W<=720&&H>500,x=W*(mobile?.65:.727),y=H*(mobile?.235:.47),r=min(W*(mobile?.15:.102),H*.2);
+planet(W*.91,H*.84,r*.56,2,-.37);planet(W*.54,H*.14,r*.21,1,.25);planet(W*.48,H*.88,r*.14,0,.2);
+for(let j=0;j<60;j++){let q=((j*.137+clock*.026)%1),a=j*2.17+clock*.13+q*1.4,l=r*(1.3+q*3.3);disk(x+cos(a)*l,y+sin(a)*l*.69,l*.0035,j%2?'#ffcd91':'#eedaff')}
+hole(x,y,r*(1+.015*sin(clock*2)),true)
+}
+const key='StarEater.save.1';let meta={cores:0,best:0,wins:0,perks:[0,0,0]},stored=true;
+try{Object.assign(meta,JSON.parse(localStorage.getItem(key)||'{}'))}catch(e){stored=false}
+function save(){try{localStorage.setItem(key,JSON.stringify(meta))}catch(e){stored=false}}
+function panel(html,intro=false){layer.hidden=false;layer.className=intro?'intro':'';layer.innerHTML='<section class="'+(intro?'':'center')+'">'+html+'</section>';layer.scrollTop=0;$('pause').style.display='none';$('hud').style.display='none';release()}
+function home(){mode='intro';panel(`<div class="micro">✦ &nbsp; A gravity roguelite</div><h1>STAR<span>EATER</span></h1><p>Start smaller than a moon. Devour a fleet. Swallow three suns before they burn you out.</p><div class="buttons"><button class="primary" onclick="start()">Begin run &nbsp; →</button><button onclick="vault()">Forge · ${meta.cores} ◆</button></div><div class="keys">WASD / drag to steer &nbsp;·&nbsp; Space / right click to dash<br>${meta.best?'Best mass '+meta.best.toLocaleString()+' &nbsp;·&nbsp; '+meta.wins+' galaxies eaten':'Absorb blue matter. Dash through red enemies.'}</div>`,true)}
+function vault(){mode='vault';panel(`<div class="micro">◆ ${meta.cores} cores available</div><h2>Stellar forge</h2><p>Each level earns a core. Every sun earns five more. Forge upgrades stay with you between runs.</p><div class="grid">${[['♥','Dense core','Start with one extra heart.'],['◎','Long reach','Add 24 to your starting pull radius.'],['↯','Quick ignition','Shorten dash recharge by 0.18 seconds.']].map(([icon,n,d],i)=>{let l=meta.perks[i],cost=[3,8,15][l];return `<button class="card" style="--col:${[pink,mint,gold][i]}" onclick="forge(${i})" ${l===3||meta.cores<cost?'disabled':''}><b>${icon}</b><h3>${n}</h3><p>${d}</p><small>${l}/3 · ${l===3?'Max':cost+' ◆'}</small></button>`}).join('')}</div><div class="buttons"><button onclick="home()">Back</button><button class="primary" onclick="start()">Begin run →</button></div><small>${stored?'Saved on this device':'Storage unavailable · this session only'}</small>`)}
+function forge(i){let cost=[3,8,15][meta.perks[i]];if(cost&&meta.cores>=cost){meta.cores-=cost;meta.perks[i]++;save();tone(260,960,.3);vault()}}
+let collapse=null;let p,food,enemies,shots,fx,lasers,keys={},stick=null,age,enemyTime,bonus,shake,notice,boss,options,earned,spawnCount,freeze,comboTime,combo,zoom,phase,dirX,dirY;
+const skills=[
+['◉','Moon swarm','Gain a moon that smashes ships and blocks incoming fire.',mint,5],
+['ϟ','Chain lightning','Strike nearby enemies automatically. More ranks add arcs.',ice,4],
+['◎','Gravity well','Pull matter from 48 units farther away and accelerate it.',violet,4],
+['➤','Comet drive','Dash more often and leave a larger shockwave.',gold,4],
+['✚','Second heart','Gain a heart slot and restore two hearts.',pink,4],
+['✧','Stolen cannon','Fire homing plasma at the nearest enemy.',mint,5],
+['✹','Nova bloom','Every fifth bite blasts nearby enemies.',gold,4],
+['⟡','Flux engine','Move 15% faster and deal extra ram damage.',ice,3]
+];
+function release(){keys={};stick=null}
+function play(){if(document.activeElement)document.activeElement.blur();mode='play';layer.hidden=true;$('hud').style.display='block';$('pause').style.display='block';$('dash').style.display='block';release()}
+function start(){
+collapse=null;audio();tone(90,420,.55);p={x:0,y:0,vx:0,vy:0,r:15,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,need:17,lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
+food=[];enemies=[];shots=[];fx=[];lasers=[];boss=null;age=0;enemyTime=5;bonus=0;shake=0;notice=0;earned=0;spawnCount=0;freeze=0;combo=comboTime=0;zoom=1;phase=0;dirX=1;dirY=0;
+for(let i=0;i<12;i++){let a=i*2.4,r=65+i*20;spawnFood(cos(a)*r,sin(a)*r,0)}
+for(let i=0;i<70;i++)spawnFood();play();message('Pull in the blue shards',mint,2.4)
+}
+function message(str,col=mint,d=1.6){$('toast').textContent=str;$('toast').style.color=col;$('toast').style.opacity=1;notice=d}
+function addCore(n){meta.cores+=n;earned+=n;meta.best=max(meta.best,p.mass);save()}
+function choose(){
+mode='choose';tone(320,1250,.4);let pool=skills.map((_,i)=>i).filter(i=>p.skills[i]<skills[i][4]);options=[];
+if(p.lvl===2)options.push(pick([0,1,5]));
+while(options.length<3){let i=pick(pool);if(!options.includes(i))options.push(i)}
+panel(`<div class="micro">Level ${p.lvl} &nbsp; / &nbsp; +1 core banked</div><h2>Choose a mutation</h2><p>${p.lvl===3?'A sun awakens at level 4. Dash through its core to hurt it.':'Your gravity grows with every level. Pick a power for this run.'}</p><div class="grid">${options.map((i,j)=>{let [icon,n,d,col]=skills[i];return `<button class="card" style="--col:${col}" onclick="mutate(${j})"><b>${icon}</b><h3>${n}</h3><p>${d}</p><small>[${j+1}] &nbsp; ${p.skills[i]?'Rank '+(p.skills[i]+1):'New power'}</small></button>`}).join('')}</div><small>Choose with 1 · 2 · 3 or tap a power</small>`)
+}
+function mutate(j){if(mode!=='choose')return;let i=options[j];p.skills[i]++;if(i===4){p.max++;p.hp=min(p.max,p.hp+2)}p.inv=1.25;play();tone(500,1000);if(p.lvl%4===0)wake();else message(skills[i][1]+' online',skills[i][3])}
+function pauseRun(){if(mode==='pause'){play();return}if(mode!=='play')return;mode='pause';panel(`<div class="micro">Level ${p.lvl} · ${p.mass} mass · ${earned} ◆</div><h2>Orbit suspended</h2><p>Steer with WASD, arrows or drag. Dash through red ships and suns with Space or the dash button. Dashing also clears nearby bullets. Absorb blue shards and planets to grow.</p><p style="margin-top:16px">${skills.map((s,i)=>p.skills[i]?s[1]+' '+p.skills[i]:'').filter(Boolean).join(' · ')||'No mutations yet'}</p><div class="buttons"><button class="primary" onclick="play()">Resume</button><button onclick="finish(false)">End run</button></div>`)}
+function finish(win){mode='over';if(win)meta.wins++;addCore(0);tone(win?200:250,win?1200:35,.7);panel(`<div class="micro">${phase} / 3 suns eaten · +${earned} cores</div><h2>${win?'Galaxy devoured.':'Gravity collapsed.'}</h2><p>Level ${p.lvl} &nbsp; · &nbsp; ${p.mass.toLocaleString()} mass &nbsp; · &nbsp; ${floor(age/60)}m ${floor(age%60)}s</p><p style="margin-top:15px">${win?'You consumed the last sun. Try a different constellation of powers.':earned?'Your cores are safe. Spend them in the forge before diving back in.':'Dash through attackers. Steering away from a sun makes it chase you.'}</p><div class="buttons"><button class="primary" onclick="start()">New run →</button><button onclick="vault()">Forge · ${meta.cores} ◆</button><button onclick="home()">Title</button></div>`)}
+function edge(distance){let a=random()*TAU,r=distance||min(W,H)/U/zoom*.63;return [p.x+cos(a)*r,p.y+sin(a)*r]}
+function spawnFood(x,y,type){
+if(x===undefined)[x,y]=edge(rand(245,R*1.29/zoom));
+if(type===undefined)type=random()<.095?1:0;
+food.push({x,y,type,r:type===0?rand(4,7):type===1?rand(12,21):10,seed:random()*TAU,id:floor(random()*3),vx:0,vy:0})
+}
+function spawnEnemy(){
+let [x,y]=edge(),kind=spawnCount++%4===2?'gunner':'scout',hp=kind==='gunner'?3+phase:2+phase;
+enemies.push({x,y,kind,hp,max:hp,r:kind==='gunner'?20:15,fire:1.55,flash:0,hit:0,turn:random()*TAU})
+}
+const sunNames=['HELIOS','VIOLET GIANT','THE LAST SUN'];
+function wake(){
+let [x,y]=edge(min(W,H)/U/zoom*.37),hp=[44,105,185][phase];
+boss={x,y,kind:'sun',r:54+phase*8,hp,max:hp,fire:2.1,flash:0,hit:0,turn:0};enemies.push(boss);shots=[];p.cd=0;p.hp=min(p.max,p.hp+1);message('DASH THROUGH THE SUN',gold,2.4);tone(140,46,1,.1,'triangle')
+}
+function burst(x,y,col,n=10,s=155){for(let i=0;i<n;i++){let a=random()*TAU,v=rand(30,s),life=rand(.17,.55);fx.push({x,y,vx:cos(a)*v,vy:sin(a)*v,life,max:life,col,r:rand(1.2,3.8)})}}
+function wave(x,y,r,col){fx.push({x,y,r,col,life:.36,max:.36,wave:true})}
+function hurt(e,d){
+if(mode!=='play'||e.hp<=0)return;e.hp-=d;e.flash=.1;
+if(e.hp>0)return;
+burst(e.x,e.y,e===boss?gold:pink,e===boss?80:16,300);shake=max(shake,4);tone(145,39,.2,.06,'triangle');
+if(e===boss){
+collapse={x:e.x,y:e.y,r:e.r,q:0};phase++;boss=null;shots=[];p.hp=p.max;p.inv=2;p.mass+=1000;addCore(5);shake=5;wave(e.x,e.y,490,gold);tone(300,32,1.05,.12,'triangle');
+if(phase===3){message('THE LAST SUN FALLS',gold,2);return}
+message(phase===1?'VIOLET RIFT   ·   +5 CORES':'EMBER SEA   ·   +5 CORES',gold,2.4);
+for(let i=0;i<12;i++)spawnFood(e.x+rand(-130,130),e.y+rand(-130,130),0)
+}else{for(let i=0;i<3;i++)spawnFood(e.x+rand(-18,18),e.y+rand(-18,18),i===0&&random()<.13?2:0)}
+}
+function damage(){if(p.inv>0||p.dash>0||mode!=='play')return;p.hp--;p.inv=1.08;shake=10;combo=0;burst(p.x,p.y,pink,18);tone(190,42,.35,.08,'sawtooth');if(p.hp<=0)finish(false)}
+function dash(){
+if(collapse||mode!=='play'||p.cd>0)return;audio();
+let x=(+!!keys.d-!!keys.a),y=(+!!keys.s-!!keys.w);if(stick){x=stick.x;y=stick.y}
+if(!x&&!y){let e=nearby(360)[0];if(e){x=e.x-p.x;y=e.y-p.y}}
+let d=hypot(x,y);if(d){dirX=x/d;dirY=y/d}
+p.dash=.215;p.inv=max(p.inv,.43);p.cd=max(.65,2.25-.18*meta.perks[2]-.32*p.skills[3]);p.dx=dirX;p.dy=dirY;
+for(let e of enemies)e.rammed=false;
+tone(440,44,.24,.1,'triangle');wave(p.x,p.y,85,mint);shake=3
+}
+const dist=e=>hypot(e.x-p.x,e.y-p.y);
+function nearby(r){return enemies.filter(e=>e.hp>0&&dist(e)<r).sort((a,b)=>dist(a)-dist(b))}
+function moon(j){let a=age*2.9+j*TAU/p.skills[0],r=66+p.r;return [p.x+cos(a)*r,p.y+sin(a)*r]}
+function eat(f){
+let n=f.type===1?3:1;p.xp+=n;p.bites++;comboTime=1.35;combo++;p.mass+=n*10*min(5,1+floor(combo/8));
+if(f.type===2)p.hp=min(p.max,p.hp+1);
+burst(f.x,f.y,f.type===2?pink:mint,4,70);tone(330+min(15,combo)*24,800+combo%12*42,.09,.028);
+if(p.skills[6]&&p.bites%5===0){let r=145+p.skills[6]*35;wave(p.x,p.y,r,gold);for(let e of nearby(r))hurt(e,1+p.skills[6])}
+}
+function step(dt){
+if(collapse){
+collapse.q+=dt*.78;shake=2;
+if(collapse.q>=1){collapse=null;shake=12;burst(p.x,p.y,gold,85,360);wave(p.x,p.y,500,mint);tone(75,740,.54,.11);if(phase===3)finish(true)}
+return
+}
+age+=dt;notice-=dt;shake=max(0,shake-29*dt);if(notice<=0)$('toast').style.opacity=0;
+if((comboTime-=dt)<=0)combo=0;
+p.inv-=dt;p.cd-=dt;p.dash-=dt;
+let x=(+!!keys.d-!!keys.a),y=(+!!keys.s-!!keys.w);if(stick){x=stick.x;y=stick.y}
+let n=hypot(x,y),speed=225+34*p.skills[7];if(n>.05){dirX=x/n;dirY=y/n}
+p.vx+=(x/max(n,1)*speed-p.vx)*min(1,dt*11);p.vy+=(y/max(n,1)*speed-p.vy)*min(1,dt*11);
+if(p.dash>0){p.x+=p.dx*dt*1120;p.y+=p.dy*dt*1120;burst(p.x,p.y,mint,2,65)}
+else{p.x+=p.vx*dt;p.y+=p.vy*dt}
+zoom+=(max(.66,1-(p.lvl-1)*.031)-zoom)*dt*2;
+let pull=108+24*meta.perks[1]+48*p.skills[2]+p.lvl*3;
+for(let f of food){
+let d=dist(f)||.01;
+if(d<pull+f.r){let speed=260+(1-d/(pull+f.r))*510+p.skills[2]*30;f.x+=(p.x-f.x)*min(1,dt*speed/d);f.y+=(p.y-f.y)*min(1,dt*speed/d)}
+if(d<p.r+f.r+3){f.dead=true;eat(f)}
+}
+food=food.filter(f=>!f.dead&&dist(f)<R*1.32/zoom);
+while(food.length<min(180,74+floor(R/22)))spawnFood();
+if((bonus-=dt)<0){bonus=2.2;let [a,b]=edge(rand(145,300));spawnFood(a,b,1)}
+if((enemyTime-=dt)<=0){if(enemies.length<6+phase*2)spawnEnemy();enemyTime=boss?3.7:max(1.1,3.2-p.lvl*.18)}
+if(p.skills[1]&&(p.arc-=dt)<=0){let a=p.x,b=p.y;for(let e of nearby(290).slice(0,p.skills[1]+1)){lasers.push({x:a,y:b,X:e.x,Y:e.y,life:.16});a=e.x;b=e.y;hurt(e,1+.5*p.skills[1]);p.arc=1.33}}
+if(p.skills[5]&&(p.gun-=dt)<=0){let e=nearby(520)[0];if(e){shots.push({x:p.x,y:p.y,target:e,r:5,life:1.4});p.gun=.62/(1+.33*p.skills[5])}}
+let moons=Array.from({length:p.skills[0]},(_,j)=>moon(j));
+for(let e of enemies){
+if(e.hp<=0)continue;
+let d=dist(e),a=atan2(p.y-e.y,p.x-e.x);e.a=a;e.flash-=dt;e.hit-=dt;e.fire-=dt;
+let isSun=e===boss,gun=e.kind==='gunner',v=isSun?(d>275?165:d<145?-32:32):gun?(d>250?105:d<175?-70:0):94+phase*24;
+if(d>R/zoom*.9)v=320;
+e.x+=cos(a)*v*dt;e.y+=sin(a)*v*dt;
+if(gun||isSun){
+if(e.fire<=0&&d<R/zoom){
+let count=isSun?[9,7,15][phase]:1;
+if(isSun)e.turn++;
+for(let j=0;j<count;j++){let q=isSun&&phase===1?a+(j-3)*.17:a+j*TAU/count+(isSun?e.turn*.29:0),s=isSun?148+phase*32:176;shots.push({x:e.x,y:e.y,vx:cos(q)*s,vy:sin(q)*s,r:isSun?7:5,life:5})}
+if(isSun&&phase===2&&e.turn%2===0){for(let j=-2;j<=2;j++){let q=a+j*.19;shots.push({x:e.x,y:e.y,vx:cos(q)*300,vy:sin(q)*300,r:6,life:4})}}
+e.fire=isSun?[1.65,e.turn%3===0?1.7:.48,1.1][phase]:2.4}
+}
+if(p.dash>0&&d<p.r+e.r+22+p.skills[3]*12&&!e.rammed){e.rammed=true;hurt(e,7+2*p.skills[7]+p.skills[3]);wave(e.x,e.y,85,mint);shake=6}
+else if(d<p.r+e.r-3&&e.hp>0){damage();if(!isSun){e.x-=cos(a)*66;e.y-=sin(a)*66}}
+if(e.hit<=0&&moons.some(([u,v])=>hypot(u-e.x,v-e.y)<e.r+13)){hurt(e,2);e.hit=.47}
+}
+enemies=enemies.filter(e=>e.hp>0);
+for(let f of shots){
+f.life-=dt;
+if(f.target){let e=f.target,d=hypot(e.x-f.x,e.y-f.y);if(e.hp<=0)f.life=0;else if(d<e.r+10){hurt(e,1.5);f.life=0}else{f.x+=(e.x-f.x)/d*540*dt;f.y+=(e.y-f.y)/d*540*dt}}
+else{f.x+=f.vx*dt;f.y+=f.vy*dt;if(moons.some(([u,v])=>hypot(u-f.x,v-f.y)<19)||p.dash>0&&dist(f)<90){f.life=0;burst(f.x,f.y,mint,3)}else if(dist(f)<p.r+f.r){damage();f.life=0}}
+}
+shots=shots.filter(f=>f.life>0);lasers=lasers.filter(f=>(f.life-=dt)>0);
+for(let f of fx){f.life-=dt;if(!f.wave){f.x+=f.vx*dt;f.y+=f.vy*dt}}
+fx=fx.filter(f=>f.life>0).slice(-450);
+if(!collapse&&!boss&&p.xp>=p.need&&mode==='play'){p.xp-=p.need;p.lvl++;p.need=16+p.lvl*11+phase*14;p.r+=2.4;addCore(1);choose()}
+if(boss)p.xp=min(p.need-1,p.xp)
+}
+function enemyArt(e){
+let x=e.x,y=e.y,r=e.r;c.save();c.translate(x,y);
+if(e===boss){
+let col=[gold,'#d588ff','#ff647d'][phase];glow(0,0,r*2.7,col,.64);c.rotate(age*.32);
+for(let i=0;i<36;i++){c.rotate(TAU/36);let l=r*(1.17+.28*sin(i*8+age*3));path([-4,-r*.87,0,-l,4,-r*.87],col+'bf')}
+let g=c.createRadialGradient(-r*.22,-r*.26,0,0,0,r);g.addColorStop(0,'#fffefa');g.addColorStop(.52,col);g.addColorStop(1,'#ff376b');disk(0,0,r,g);
+for(let j=0;j<20;j++){let a=j*7.7,d=r*(.2+.65*sin(j*1.73)**2);ring(cos(a)*d,sin(a)*d,r*(.04+abs(sin(j))*.09),'#fff7e055',1.8)}
+ring(0,0,r,'#fff6bb',3);ring(0,0,r+12+sin(age*4)*4,col,1.3);
+if(e.fire<.55)ring(0,0,r+max(0,e.fire)*74,'#ff477a',4)
+}else{
+c.rotate(e.a);glow(0,0,r*2.5,pink,.35);c.scale(r/18,r/18);
+path([-9,-6,-22-random()*9,0,-9,6],'#ff965b');
+path([21,0,-14,17,-8,0,-14,-17],pink);path([13,0,-12,9,-6,0,-12,-9],'#531947');path([7,0,-5,4,-5,-4],'#fff4c9');
+if(e.kind==='gunner'){ring(0,0,20,'#ff9b72',2);if(e.fire<.5)line(0,0,330,0,'#ff668b66',1.5)}
+}
+if(e.flash>0)disk(0,0,r,'#ffffffaa');c.restore()
+}
+function render(){
+background(p.x,p.y);
+if(phase>0){glow(W*.22,H*.63,W*.8,phase===1?'#7b28dd':'#b72141',.28);glow(W*.89,H*.15,W*.55,phase===1?'#2052db':'#cc6722',.24)}
+c.save();c.translate(W/2+rand(-shake,shake),H/2+rand(-shake,shake));c.scale(U*zoom,U*zoom);c.translate(-p.x,-p.y);
+let viewW=W/2/U/zoom,viewH=H/2/U/zoom;
+for(let f of food){
+if(abs(f.x-p.x)>viewW+32||abs(f.y-p.y)>viewH+32)continue;
+if(f.type===1)planet(f.x,f.y,f.r,f.id,-.44);
+else if(f.type===2){glow(f.x,f.y,28,pink);line(f.x-7,f.y,f.x+7,f.y,'white',4);line(f.x,f.y-7,f.x,f.y+7,'white',4)}
+else{let r=f.r*(1+.1*sin(age*3+f.seed));glow(f.x,f.y,r*3.4,ice,.38);c.save();c.translate(f.x,f.y);c.rotate(f.seed+age*.64);path([0,-r*1.35,r,0,0,r*1.35,-r,0],ice);path([0,-r*1.35,0,r*1.35,-r,0],'#ecffff');c.restore()}
+}
+for(let e of enemies)enemyArt(e);
+if(collapse){
+let {q,x,y,r}=collapse,a=atan2(y-p.y,x-p.x),l=hypot(y-p.y,x-p.x);
+for(let j=0;j<68;j++){let v=clamp(q-j*.005,0,1),b=a+7*v*v,h=(1-v)*(l+75*v),xx=p.x+cos(b)*h,yy=p.y+sin(b)*h;disk(xx,yy,r*(1-v)*.32,j%2?gold:'#fff5cc')}
+let b=a+7*q*q,h=(1-q)*(l+75*q),xx=p.x+cos(b)*h,yy=p.y+sin(b)*h;
+glow(xx,yy,r*2,gold,.82);disk(xx,yy,r*(1-q),'#fffce1');ring(p.x,p.y,520*(1-q),gold,2)
+}
+for(let f of shots){let col=f.target?mint:pink;glow(f.x,f.y,f.r*3.6,col,.8);disk(f.x,f.y,f.r,col);disk(f.x,f.y,f.r*.51,'#fff')}
+for(let l of lasers){let a=l.x,b=l.y;for(let i=1;i<=8;i++){let x=l.x+(l.X-l.x)*i/8+rand(-8,8),y=l.y+(l.Y-l.y)*i/8+rand(-8,8);line(a,b,x,y,'#2ba5ff77',7);line(a,b,x,y,'#d8fbff',2);a=x;b=y}}
+for(let f of fx){let a=f.life/f.max;c.globalAlpha=a;if(f.wave)ring(f.x,f.y,f.r*(1-a),f.col,4*a);else line(f.x,f.y,f.x-f.vx*.052,f.y-f.vy*.052,f.col,f.r*a)}
+c.globalAlpha=1;
+let pull=108+24*meta.perks[1]+48*p.skills[2]+p.lvl*3;
+c.setLineDash([3,10]);ring(p.x,p.y,pull,'#86faef40',1.4);c.setLineDash([]);
+if(p.skills[0])ring(p.x,p.y,66+p.r,'#b79fff66',1);
+for(let j=0;j<p.skills[0];j++){let [x,y]=moon(j);planet(x,y,12,j%3,-.4)}
+if(p.skills[5])for(let i=0;i<p.skills[5];i++){let a=i*TAU/p.skills[5]-age*1.8;c.save();c.translate(p.x+cos(a)*(p.r+19),p.y+sin(a)*(p.r+19));c.rotate(a);path([10,0,-5,6,-3,0,-5,-6],mint);c.restore()}
+if(p.inv>0)ring(p.x,p.y,p.r+9,p.dash>0?mint:'#ffffffa8',2);
+hole(p.x,p.y,p.r*(1+.04*sin(age*5)+(collapse?sin(collapse.q*Math.PI)*1.3:0)),false);
+if(combo>=4){c.fillStyle=gold;c.textAlign='center';c.font='900 14px monospace';c.fillText('×'+min(5,1+floor(combo/8))+'  /  '+combo,p.x,p.y-p.r-26)}
+c.restore();
+for(let e of enemies){let x=(e.x-p.x)*U*zoom,y=(e.y-p.y)*U*zoom,n=max(abs(x)/(W*.46),abs(y)/(H*.42));if(n>1){c.save();c.translate(W/2+x/n,H/2+y/n);c.rotate(atan2(y,x));path([9,0,-6,6,-3,0,-6,-6],e===boss?gold:pink);c.restore()}}
+if(stick){disk(stick.a,stick.b,47,'#ffffff10');ring(stick.a,stick.b,47,'#ffffff52',2);disk(stick.a+stick.x*40,stick.b+stick.y*40,17,'#ffffffe0')}
+$('level').textContent='LV '+p.lvl+'   /   '+p.mass.toLocaleString()+' MASS';$('health').textContent='♥'.repeat(max(0,p.hp))+'♡'.repeat(max(0,p.max-p.hp));$('bar').style.width=(100*min(1,p.xp/p.need))+'%';
+$('boss').innerHTML=boss?sunNames[phase]+'<div><i style="width:'+100*max(0,boss.hp/boss.max)+'%"></i></div>':'';
+$('hint').innerHTML='<b>✦ '+phase+' / 3 SUNS &nbsp; · &nbsp; '+earned+' ◆</b>'+(boss?'Dash through the sun. Idle dash auto-aims.':age<8?'WASD or drag to move. Eat shards and planets.':age<21?'Space or DASH to ram red ships.':('Next sun at level '+(phase+1)*4+' · '+p.xp+' / '+p.need+' XP'));
+$('dash').disabled=p.cd>0;$('dash').textContent=p.cd>0?p.cd.toFixed(1)+'s':'DASH'
+}
+let movingKeys={arrowleft:'a',arrowright:'d',arrowup:'w',arrowdown:'s'};
+onkeydown=e=>{
+if(e.repeat)return;let k=e.key.toLowerCase();k=movingKeys[k]||k;
+if(mode==='choose'&&['1','2','3'].includes(k)){mutate(+k-1);return}
+if(k==='escape'||k==='p'){pauseRun();return}
+if(mode==='intro'&&k==='enter'&&document.activeElement===document.body){e.preventDefault();start();return}
+if(mode!=='play')return;
+if(k===' '||k==='shift'){e.preventDefault();dash()}else keys[k]=true
+};
+onkeyup=e=>{let k=e.key.toLowerCase();delete keys[movingKeys[k]||k]};
+canvas.oncontextmenu=e=>e.preventDefault();canvas.onpointerdown=e=>{if(e.button===2){dash();return}if(mode!=='play'||stick)return;audio();canvas.setPointerCapture(e.pointerId);stick={id:e.pointerId,a:e.clientX,b:e.clientY,x:0,y:0}};
+canvas.onpointermove=e=>{if(!stick||stick.id!==e.pointerId)return;let x=e.clientX-stick.a,y=e.clientY-stick.b,n=max(38,hypot(x,y));stick.x=x/n;stick.y=y/n};
+canvas.onpointercancel=canvas.onpointerup=e=>{if(stick&&e.pointerId===stick.id)stick=null};
+$('dash').onpointerdown=e=>{e.preventDefault();dash()};
+onblur=()=>{release();if(mode==='play')pauseRun()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')pauseRun()});
+function frame(now){
+let dt=min(.08,(now-last)/1000);last=now;clock+=dt;
+if(mode==='intro'||mode==='vault')titleArt();
+else if(mode==='play'){while(dt>0&&mode==='play'){let h=min(.016,dt);step(h);dt-=h}render()}
+requestAnimationFrame(frame)
+}
+home();requestAnimationFrame(frame);
