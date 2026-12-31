@@ -205,3 +205,25 @@ vm.runInContext(`
  space=glSpace;render();space=canvasSpace;render();
 `,context);
 console.log('Patrol, timing and counterplay checks passed.');
+
+// Reload an Eclipse save using the actual bootstrap and storage key.
+saves.set('StarEater.save.1', JSON.stringify({cores:124,perks:[3,3,3]}));
+const oldSave=vm.createContext({...context,createSpace:()=>({title:noop,game:()=> (x,y)=>[x,y]})});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/deck.js'),'utf8'),oldSave);
+vm.runInContext(js,oldSave);
+vm.runInContext(`
+ assert.deepEqual([...meta.perks].join(), '3,3,3,0,0,0');
+ assert.equal(meta.cores,124);
+ vault();forge(3);forge(4);forge(5);
+ assert.equal(JSON.parse(localStorage.getItem(key)).cores,79);
+ start();food=[];enemies=[];
+ const reach=pullRadius();
+ spawnEnemy('scout',[70,0]);eat({type:1});
+ assert.ok(food.some(f=>f.wreck));
+ for(let j=0;j<90;j++)step(1/120);
+ assert.ok(p.r>15&&pullRadius()>reach);
+ assert.ok(!food.some(f=>f.wreck));
+ p.energy=24;pulse();assert.ok(p.echo>0);
+ runType=1;start();assert.equal(perk(3),0);assert.equal(p.max,5);
+`,oldSave);
+console.log('Eclipse save migration and tidal growth passed.');

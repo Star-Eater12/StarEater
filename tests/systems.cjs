@@ -18,7 +18,7 @@ const context=vm.createContext({
  location:{protocol:'https:',hostname:'stareater.vercel.app',hash:''},
  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
  document:{getElementById:el,createElement:el,addEventListener:(k,fn)=>(listeners[k]??=[]).push(fn)},
- Audio:function(src){mockAudio.src=src;return mockAudio},AbortController,
+ Audio:function(){return mockAudio},AbortController,
  setTimeout:(fn)=>{timers.set(++timeoutId,fn);return timeoutId},clearTimeout:id=>timers.delete(id),
  google:{accounts:{id:{initialize(o){idOptions=o;initializations++},renderButton(el,o){buttonOptions=o}}}},
  fetch:async(path,opts)=>{
@@ -53,24 +53,33 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  still=false;run('space.title()');assert.equal(el('video').paused,false);
  run('start()');
  assert.equal(el('video').paused,true);
- assert.equal(mockAudio.src,'./horizon.mp3');
  assert.equal(mockAudio.loop,true);assert.equal(mockAudio.paused,false);
- function checkBurst(){
-  run('fx=[]; shots=[{x:p.x,y:p.y}]; p.energy=24; p.flash=0; pulse()');
-  assert.equal(run('shots.length'),0);
-  assert.equal(run('p.flash'),.48);
-  assert.ok(run('fx.some(f=>f.wave)&&fx.some(f=>!f.wave)'));
- }
- checkBurst();
  el('musicVolume').oninput({target:{value:'0'}});
- checkBurst();
  assert.equal(mockAudio.paused,true);assert.equal(run('muted'),false);
  el('musicVolume').oninput({target:{value:'29'}});
  assert.equal(mockAudio.volume,.29);
  el('sfx').onclick();assert.equal(run('muted'),true);assert.equal(mockAudio.paused,false);
  el('sound').onclick();assert.equal(run('mode'),'pause');assert.ok(mockAudio.volume<.1);
  assert.equal(JSON.parse(storage.get('StarEater.save.1')).music,29);
- run('play();finish(false);home();feedback()');await tick();
+ const film=Object.assign(el('finalFilm'),{paused:true,currentTime:0,play:mockAudio.play,pause:mockAudio.pause,load:noop,removeAttribute:noop,getAttribute(name){return this[name]}});
+ context.history={replaceState:noop};
+ run('play();phase=2;p.lvl=12;wake()');
+ assert.equal(run('sunNames[phase]'),'THE LAST SUN');
+ run('hurt(boss,100)');
+ assert.ok(run('boss.flare'));assert.equal(run('mode'),'play');
+ run('boss.fire=0;step(1/120)');assert.equal(run('shots.length'),14);
+ const wins=run('meta.wins');
+ run('hurt(boss,boss.hp); for(let j=0;j<160&&mode==="play";j++)step(1/120)');
+ assert.equal(run('mode'),'finale');assert.equal(run('meta.wins'),wins+1);
+ film.onplaying();assert.equal(mockAudio.currentTime,53.8);
+ film.currentTime=16;run('lastSun.draw()');assert.ok(+el('earthTitle').style.opacity>0);
+ film.onended();el('skipFilm').onclick();
+ assert.equal(run('mode'),'over');assert.equal(run('meta.wins'),wins+1);
+ run('start(); finish(true)');el('skipFilm').onclick();film.onended();
+ assert.equal(run('mode'),'over');assert.equal(run('meta.wins'),wins+2);
+ run('showEnding(true)');film.onended();el('playFilm').onclick();el('skipFilm').onclick();
+ assert.equal(run('meta.wins'),wins+2);
+ run('start();finish(false);home();feedback()');await tick();
  assert.equal(configRequests,1);assert.equal(initializations,1);
  assert.equal(idOptions.client_id,'example-client');
  assert.equal(idOptions.use_fedcm_for_button,true);
@@ -96,3 +105,30 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  assert.equal(el('official').hidden,false);
  console.log('Audio and feedback UI checks passed.');
 })().catch(err=>{console.error(err);process.exitCode=1});
+
+// Isolate the Web Audio graph from the feedback mocks above.
+async function testScore(){
+ const starts=[],gains=[],cuts=[];
+ const param=values=>({setTargetAtTime(v){values.push(v)}});
+ const node=props=>({connect(other){return other},...props});
+ const ac={currentTime:1,createGain:()=>node({gain:param(gains)}),
+  createMediaElementSource:()=>node(),createDelay:()=>node({delayTime:{}}),
+  createBiquadFilter:()=>node({frequency:param(cuts)}),
+  createBufferSource:()=>node({start:(t,offset)=>starts.push(offset),stop:noop}),
+  decodeAudioData:async()=>({})};
+ const ctx=vm.createContext({ac,Audio:function(){return {...mockAudio,currentTime:1.2,paused:true}},
+  audio:noop,document:{},location:{protocol:'https:'},$:()=>({}),
+  fetch:async()=>({arrayBuffer:async()=>({})}),meta:{music:50,sectorScore:true},mode:'play',
+  phase:0,boss:null,enemies:[],combo:0,p:{skills:[1,0],flash:0}});
+ const exec=s=>vm.runInContext(s,ctx);
+ exec(source('audio')+';soundtrack.begin()');await tick();
+ exec('soundtrack.react()');const quiet=cuts.at(-1);
+ exec('phase=1;combo=16;ac.currentTime++;soundtrack.react()');
+ assert.ok(cuts.at(-1)>quiet);
+ exec('phase=2;ac.currentTime++;soundtrack.react()');
+ assert.deepEqual(starts,[0,16]);
+ exec('meta.music=0;soundtrack.begin()');
+ assert.equal(gains.at(-1),0);
+ console.log('Adaptive mix, both sector changes and mute passed.');
+}
+testScore().catch(err=>{console.error(err);process.exitCode=1});

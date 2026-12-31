@@ -154,11 +154,11 @@ function createSpace(canvas){
   if(kind==1.){
     vec2 k=p.xy*3.6+vec2(p.z*2.,p.z)+seed*7.;
     float cloud=fb(k*1.7+fb(k));
-    float bands=fb(vec2(p.x*3.+p.z,p.y*16.+cloud*4.));
+    float bands=fb(vec2(p.x*3.+p.z+seed,p.y*(12.+fract(seed)*18.)+cloud*4.+seed*21.));
     float storms=fb(k*5.3+cloud*3.);
-    float f=seed<.5?cloud:bands;
+    float f=(seed<.5||seed>=5.)?cloud:bands;
     vec3 surface=mix(base*.28,base*1.32,smoothstep(.19,.77,f));
-    if(seed<.5)surface=mix(surface,vec3(.22,.82,.6),smoothstep(.53,.565,cloud));
+    if((seed<.5||seed>=5.))surface=mix(surface,vec3(.22,.82,.6),smoothstep(.53,.565,cloud));
     surface=mix(surface,vec3(.96,.92,.89),smoothstep(.58,.8,bands)*.83);
     surface=mix(surface,vec3(.92,.97,1.),smoothstep(.56,.8,storms)*.49);
     col=surface*(.045+1.08*diff)+base*edge*.95+vec3(.22,.48,.96)*edge*.52;
@@ -318,12 +318,12 @@ function createSpace(canvas){
   }
  }
  let cameraTilt=0;
- const colors=[0x398bd5,0xf79668,0x927cfd,0x52d5bf],hues=[0xff943e,0xb06fff,0xff3f61,0xffe185];
+ const colors=[0x398bd5,0xf79668,0x927cfd,0x52d5bf,0x7bcfff,0x86c678],hues=[0xff943e,0xb06fff,0xff3f61,0xffe185];
  const cos=Math.cos,sin=Math.sin;
  function glow(x,y,z,r,col,intensity=1){light(x,y,z,r,7,col,0,0,0,1,1,1,0,intensity)}
  function halo(x,y,z,r,col,opacity=1){light(x,y,z,r,8,col,0,0,0,1,1,1,0,opacity)}
- function planet(x,y,z,r,id,a,tilt){
-  sphere(x,y,z,r,1,colors[id],0,a,tilt,1,1,1,id);
+ function planet(x,y,z,r,id,a,tilt,variant=0){
+  sphere(x,y,z,r,1,colors[id],0,a,tilt,1,1,1,id+variant*.065);
   if(id===2)rings(x,y,z,r,3,0xe3bbff,.38-cameraTilt,0,tilt);
   glow(x,y,z,r*1.96,colors[id],.59)
  }
@@ -420,16 +420,16 @@ function createSpace(canvas){
    if(Math.abs(x)>w/unit*1.1||Math.abs(z)>h/unit*1.45)continue;
    if(!q&&Math.hypot(f.vx,f.vy)>82)for(let j=1;j<9;j++)
     glow(x-f.vx*j*.008,y,z-f.vy*j*.008,r*1.5,0x83eaff,.32-j*.035);
-   if(f.type===1)planet(x,y,z,r*1.35,f.id,a+q*5,-.35+sin(f.seed)*.28);
+   if(f.type===1)planet(x,y,z,r*1.35,f.id,a+q*5,-.35+sin(f.seed)*.28,f.seed);
    else{
-    let col=f.type===2?0xff609c:0x50eaff;
+    let col=f.wreck?0xff735f:f.type===2?0xff609c:0x50eaff;
     gem(x,y,z,r*1.13,5,col,a+q*5,a*1.4,.4,1,1+q*1.8,1,.12);
     glow(x,y,z,r*4.7,col,.83);
     if(f.type===2)halo(x,y,z,r*1.8,col)
    }
   }
   function sun(x,z,r,i){
-   let col=[0xff9d20,0xba61ff,0xff4526][i];
+   let col=[0xff9d20,0xba61ff,0xff8726][i];
    sphere(x,0,z,r,2,col,.35,t*.35,.1);glow(x,0,z,r*2.94,col,1.8);
    for(let j=0;j<52;j++){
     let a=j*7.7+t*.42,d=r*(1.05+sin(j*3+t)*.094);
@@ -438,7 +438,13 @@ function createSpace(canvas){
   }
   for(let e of enemies){
    let x=e.x-px,z=e.y-pz,r=e.r,a=e.a||0;
-   if(e===boss){sun(x,z,r,phase);if(e.fire<.54){
+   if(e===boss){sun(x,z,r,phase);if(e.flare){
+    for(let arm=0;arm<3;arm++)for(let j=0;j<42;j++){
+     let a=t*1.35+arm*tau/3-j*.033,d=r*(1.02+.47*sin(j*pi/42));
+     glow(x+cos(a)*d,sin(a*2)*r*.32,z+sin(a)*d,r*.35,0xffbb4e,.78)
+    }
+   }
+   if(!e.flare&&e.fire<.54){
     halo(x,0,z,r+e.fire*83,0xff6985,.9);
     const count=[9,7,15][phase];
     for(let j=0;j<count;j++){
@@ -504,7 +510,7 @@ function createSpace(canvas){
    for(let i=0;i<58;i++){let v=Math.max(0,q-i*.005),b=a+7*v*v,d=(1-v)*(l+75*v);glow(sx+cos(b)*d,0,sz+sin(b)*d,r*(1-v),0xff8a30,.65)}
    let b=a+7*q*q;sun(sx+cos(b)*(1-q)*(l+75*q),sz+sin(b)*(1-q)*(l+75*q),r*(1-q),(phase+2)%3)
   }
-  let pull=108+24*objects.reach+48*p.skills[2]+p.lvl*3;
+  let pull=objects.pull;
   for(let j=0;j<p.wake.length;j++){
    let f=p.wake[j],q=j/53;
    if(Math.hypot(f.x-p.x,f.y-p.y)>p.r)

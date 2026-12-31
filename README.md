@@ -13,7 +13,7 @@ Expedition ends after three suns. Endless continues with stronger bosses. The da
 
 ## Eclipse update
 
-Music starts after interaction. Adjust the music level and sound effects independently under Audio. The soundtrack is Beyond the Horizon, an original orchestral theme. Blasts, shockwaves and combat sounds respond immediately, independently of music playback. Audio preferences and previous unlocks share the existing local save. Fonts are served locally with their licenses.
+Music starts after interaction. Adjust the music level and sound effects independently under Audio. Beyond the Horizon is the default score. Select the sector mix for adaptive music. Audio preferences and previous unlocks share the existing local save. Fonts are served locally with their licenses.
 
 | Threat | Counter |
 | --- | --- |
@@ -41,3 +41,18 @@ Open the production feedback screen directly at [Send an idea](https://stareater
 4. Sign in through Send an idea. Only publish content you want permanently public. Verify an intended submission in [suggestions.txt](https://github.com/Star-Eater12/StarEater/blob/player-feedback/suggestions.txt). This archive branch is separate from application branches and should never be merged into them.
 
 No Google profile fields are written to the file. The function checks the Google ID token, validates the post and retries conflicting file updates. It keeps a one-minute per-account cooldown in each warm function instance. For higher traffic, add a shared rate limit. At 940 KB, rotate the archive manually before accepting more posts. Without configuration the form stays offline and gameplay works.
+
+## Tidal growth
+
+Each pickup expands the horizon and its pull. Planets count as six shards for growth and suns as sixty. Satellite shards orbit their planet until stripped by the gravity field. Destroyed ships leave a fragment that spirals inward, replacing one normal drop. The first three patrols are fixed, then each non-daily run shuffles the sector rosters.
+
+The Forge keeps existing ranks and core balances. All six upgrades have five ranks. Tidal Lock turns planets into attacks, Echo Burst repeats a burst after 0.52 seconds, and Storm Relay strikes ships when a rift is sealed. Daily trials ignore these upgrades.
+
+With the optional sector mix on HTTPS with Web Audio, Helios uses Orbital Drift and the next two sectors use separate 16-second sections of sectors.mp3. The 120 BPM mix reacts to threat, combos, burst and build. A ring marks beats during combos of four or more. Local file playback falls back to Orbital Drift.
+
+
+## The Last Sun
+
+At level 12, dash through The Last Sun. Below half health, look for the two gaps in its volleys. They rotate 60 degrees each time. Expedition victory is saved before the 36-second cinematic starts. Skip or press Escape to go to results. Endless continues without the film.
+
+[Preview the ending (spoilers)](https://stareater.vercel.app/#last-sun) without awarding a win. The video loads on demand, with captions driven by playback time and music controlled by the game mixer. Gameplay planets use individual seeds for surface detail and color.

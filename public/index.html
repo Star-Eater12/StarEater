@@ -14,12 +14,27 @@
  <div id="hint"></div><div id="abilities"><button id="pulse"></button><button id="dash"></button></div>
 </div>
 <div id="layer" class="intro"></div>
+<div id="cinema" hidden>
+ <div id="filmFrame">
+  <video id="finalFilm" muted playsinline preload="none" aria-label="The Last Sun. A black hole consumes the Sun and then Earth."></video>
+  <div id="lastTitle" class="location">The Last Sun</div>
+  <div id="systemTitle" class="location">Solar System</div>
+  <div id="earthTitle" class="location">Earth</div>
+  <div id="silence">All life on Earth has vanished.</div>
+  <div id="endMark"><img src="./mark.svg" alt="Star Eater"><div>Eclipse</div><small>Music &nbsp; / &nbsp; Beyond the Horizon</small></div>
+  <button id="playFilm" class="primary" hidden>Play finale</button>
+  <p hidden id="filmError">Video unavailable. Return to the game and retry.</p>
+ </div>
+ <div id="filmControls" hidden><button id="toggleFilm">Play</button><input id="seekFilm" aria-label="Finale timeline" type="range" min="0" max="36" step=".01" value="0"><output id="filmTime"></output></div>
+</div>
 <div id="system">
+ <button id="skipFilm" hidden>Skip</button>
  <button id="pause" aria-label="Pause" onclick="pauseRun()"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
  <button id="sound" aria-label="Audio settings" aria-controls="mix" aria-expanded="false" title="Audio settings"><svg viewBox="0 0 24 24"><path d="M2 10v4m5-8v12m5-15v18M17 7v10m5-8v6"/></svg><span>Audio</span></button>
  <button id="screen" aria-label="Toggle fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
  <div id="mix" hidden>
   <div class="split"><strong>Audio</strong><button id="closeMix" aria-label="Close settings">×</button></div>
+  <button id="scoreMode" type="button">Epic score</button>
   <label for="musicVolume" class="split">Music <output id="musicValue"></output></label>
   <input type="range" min="0" max="100" step="1" id="musicVolume">
   <div class="split">Sound effects <button id="sfx"></button></div><span id="mixNotice" role="status"></span>
@@ -29,5 +44,6 @@
 <script src="./deck.js"></script>
 <script src="./feedback.js"></script>
 <script src="./audio.js"></script>
+<script src="./finale.js"></script>
 <script src="./game.js"></script>
 </body></html>
