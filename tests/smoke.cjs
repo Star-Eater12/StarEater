@@ -108,6 +108,24 @@ vm.runInContext(`
   assert.ok(orb.y>0 && orb.x<100);
   for(let i=0;i<300&&!orb.dead;i++)gravityStep(h,111);
   assert.equal(p.bites,1);
+  assert.ok(dist(orb)<.001);
+  start();food=[];
+  spawnFood(54,0,1);
+  let planet=food[0],distance=dist(planet);
+  dash();
+  for(let i=0;i<42;i++){
+    flight(h);gravityStep(h,111);
+    assert.ok(dist(planet)<distance);
+    distance=dist(planet);
+  }
+  assert.equal(p.bites,0);
+  assert.ok(planet.fall>0 && planet.fall<1 && planet.tail.length===12);
+  render();
+  for(let i=0;i<80&&!planet.dead;i++){flight(h);gravityStep(h,111)}
+  assert.equal(p.bites,1);
+  assert.equal(p.xp,3);
+  assert.ok(dist(planet)<.001);
+  start();
   let projectile={x:0,y:100,vx:180,vy:0};
   bendShot(projectile,h);
   assert.ok(projectile.vy<0);
