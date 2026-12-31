@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>STAR EATER • A gravity roguelite</title>
+<title>STAR EATER 3D • A gravity roguelite</title>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
+<canvas id="overlay"></canvas>
 <canvas id="sky">
 </canvas>
 <div id="hud">
@@ -32,6 +33,7 @@
 </div>
 <button id="pause" onclick="pauseRun()">Ⅱ</button>
 <button id="sound" onclick="toggleSound()">SFX ON</button>
+<script src="./space.js"></script>
 <script src="./game.js">
 </script>
 </body>

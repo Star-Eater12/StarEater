@@ -84,3 +84,14 @@ h2{font-size:30px;margin:8px 0}
 .card h3{font-size:16px;margin:0 0 5px}
 .card small{padding-top:5px;font-size:10px}
 }
+#overlay{pointer-events:none;z-index:1}#hud,#layer{z-index:2}
+.intro{background:linear-gradient(90deg,#030511a6,transparent 58%)}
+.intro h1{font-family:Arial,Helvetica,sans-serif;font-weight:1000;-webkit-text-stroke:.026em;letter-spacing:-.08em}
+.intro h1 span{color:#ffad65;background:linear-gradient(110deg,#fff1bc,#ff9654 53%,#ff6657);background-clip:text;-webkit-background-clip:text;-webkit-text-stroke:0;-webkit-text-fill-color:transparent}
+.intro .micro{color:#ffc480}.intro .primary{background:#ffbc74;box-shadow:0 3px #c46b48,0 0 34px #ff852630;color:#211225}
+.intro .primary:hover{background:#ffdcac}
+#readout{padding:10px 16px;background:#080e23a8;border:1px solid #9db8ed35;border-radius:12px}
+#dash{background:radial-gradient(circle,#11243da8,#164457dd)}
+#dash:enabled{animation:pulse 2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 35px #65ffe850,inset 0 0 14px #65ffe840}}
+@media(max-width:720px){.intro{background:linear-gradient(0deg,#030511e8,transparent 80%)}#readout{padding:7px 10px}}

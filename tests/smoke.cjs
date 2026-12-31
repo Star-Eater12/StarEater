@@ -7,11 +7,12 @@ const noop = () => {};
 const graphics = new Proxy({}, { get: (_, k) => k === 'createRadialGradient' ? () => graphics : noop });
 const elements = new Map();
 function element(id) {
-  if (!elements.has(id)) elements.set(id, {style: {}, getContext: () => graphics});
+  if (!elements.has(id)) elements.set(id, {style: {}, addEventListener: noop, getContext: () => graphics});
   return elements.get(id);
 }
 const saves = new Map();
 const context = vm.createContext({
+  createSpace: () => ({title: noop, game: () => (x,y) => [x,y]}),
   assert, innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
   onresize: null, onblur: null, onkeydown: null, onkeyup: null,
   document: {getElementById: element, createElement: element, addEventListener: noop},
@@ -37,7 +38,10 @@ vm.runInContext(`
     assert.equal(p.lvl, level);
     if (level % 4 === 0) {
       assert.ok(boss);
+      const before = [...p.skills];
       hurt(boss, boss.hp);
+      if (level === 4) assert.equal(p.skills[0], before[0]+1);
+      if (level === 8) assert.equal(p.skills[5], before[5]+1);
       for (let i = 0; i < 81; i++) step(0.016);
     }
   }
