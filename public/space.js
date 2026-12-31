@@ -43,6 +43,8 @@ function createSpace(canvas){
   }
   if(kind==0.)gl_Position=vec4(point.xy,.99999,1.);
  }`;
+ // The orbit plane is fixed. Gas and individual clumps move within it.
+ const diskTilt=.28,diskPitch=.48;
  const fragment=`#version 300 es
  precision highp float;
  in vec3 localPos,N,V;
@@ -72,7 +74,7 @@ function createSpace(canvas){
   vec2 axis=vec2(view.w,1.);
   vec2 rel=(uv-well.xy)*axis;
   float d=length(rel)/well.z;
-  float twist=(2.65+.38*sin(well.w))*exp(-.51*d);
+  float twist=2.65*exp(-.51*d);
   vec2 ray=rotate2(twist)*rel*(1.-5.7/(d*d+.48));
   vec2 parallax=vec2(frame.y,-frame.z)*.00011;
   vec2 p=ray+well.xy*axis+parallax;
@@ -103,9 +105,9 @@ function createSpace(canvas){
  }
  vec4 singularity(vec2 q){
   float spin=well.w;
-  q=rotate2(-.28-.085*sin(spin*.29))*q;
+  q=rotate2(-${diskTilt})*q;
   float r=length(q),a=atan(q.y,q.x);
-  float pitch=.48+.075*sin(spin*.37);
+  float pitch=${diskPitch};
   // The far side is refracted above the shadow and again below it.
   vec2 plane=vec2(q.x,q.y/pitch);
   float u=length(plane),b=atan(plane.y,plane.x);
@@ -249,13 +251,12 @@ function createSpace(canvas){
   const k=scaleY/(1-(z*cos(cameraTilt)+y*sin(cameraTilt))/distance);
   gl.uniform4f(well,x*k/aspect,(y*cos(cameraTilt)-z*sin(cameraTilt))*k,r*k,spin);
   // Bright clumps shear around the same inclined plane as the gas.
-  let tilt=.28+.085*sin(spin*.29),pitch=.48+.075*sin(spin*.37);
   for(let i=0;i<19;i++){
    let d=1.28+1.61*(i*.618%1),a=i*12.92+spin*2.95/d**1.5;
    for(let j=0;j<10;j++){
-    let b=a-j*.043,u=cos(b)*d,v=-sin(b)*d*pitch;
+    let b=a-j*.043,u=cos(b)*d,v=-sin(b)*d*diskPitch;
     if(v>0&&u*u+v*v<1.15)continue;
-    let dx=r*(u*cos(tilt)-v*sin(tilt)),dy=r*(v*cos(tilt)+u*sin(tilt));
+    let dx=r*(u*cos(diskTilt)-v*sin(diskTilt)),dy=r*(v*cos(diskTilt)+u*sin(diskTilt));
     glow(x+dx,y+dy*cos(cameraTilt),z-dy*sin(cameraTilt),r*(.18-j*.009),i%3?hues[phase]:0xffefb4,(1-j*.1)*.92)
    }
   }
@@ -278,14 +279,14 @@ function createSpace(canvas){
   planet(x-r*1.6,y+r*1.65,-r*.86,r*.34,0,t*.12,-.25);
   planet(x+r*1.17,y-r*1.78,r*.27,r*.52,2,t*.25,-.28);
   planet(x-r*1.74,y-r*1.33,r*.29,r*.155,1,t*.19,.28);
-  singularity(x,y,0,r*(1+.012*sin(t)),0,t);flush()
+  singularity(x,y,0,r,0,t);flush()
  }
  function game(w,h,unit,t,player,objects){
   const {food,enemies,boss,shots,fx,lasers,phase,collapse,moon,age,shake}=objects;
   let p=player;
   const entry=Math.max(0,1-age/1.6)**3;
   const plunge=Math.max(0,p.dash/.28);
-  let tilt=.87+.055*sin(age*.21)-.048*sin(pi*plunge)**2-.22*entry-.055*p.bank;
+  let tilt=.87-.048*sin(pi*plunge)**2-.22*entry;
   unit*=1+entry*.56-.045*sin(pi*plunge)**2;
   let sx=p.leanX+shake*sin(t*93)*.32,sz=p.leanY+shake*sin(t*81)*.32;
   camera(w,h,unit,t,p.x,p.y,tilt,phase);
@@ -408,7 +409,7 @@ function createSpace(canvas){
    glow(sx+cos(a)*d,y,sz+sin(a)*d,2+q*4,i%4?0x92beff:0xffba57,q*.88)
   }
   if(p.inv>0)halo(sx,0,sz,p.r*1.58,0x89ffec,.65);
-  singularity(sx,0,sz,p.r*1.41*(1+p.heat*.15)*(collapse?1+sin(collapse.q*pi)*1.25:1),phase,t,p.spin);
+  singularity(sx,0,sz,objects.horizon,phase,t,p.spin);
   flush();
   return (x,z)=>{x+=sx;z+=sz;let k=unit*dist/Math.max(1,dist-z*cos(tilt));return [x*k,z*sin(tilt)*k]}
  }

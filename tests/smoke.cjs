@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
 const noop = () => {};
-const graphics = new Proxy({}, { get: (_, k) => k === 'createRadialGradient' ? () => graphics : noop });
+const graphics = new Proxy({}, { get: (obj, k) => obj[k] ?? (k === 'createRadialGradient' ? () => graphics : noop) });
 const elements = new Map();
 function element(id) {
   if (!elements.has(id)) elements.set(id, {style: {setProperty: noop}, addEventListener: noop, getContext: () => graphics});
@@ -132,4 +132,46 @@ vm.runInContext(`
   assert.ok(abs(hypot(projectile.vx,projectile.vy)-180)<1e-6);
 
 `, context);
+// Follow a stationary horizon through multiple orbits, including peak pickup heat.
+// Measure the Canvas shadow, disk shape and projected WebGL lens.
+const uniforms = {};
+const gl = new Proxy({
+  getUniformLocation: (_, name) => name,
+  uniform4f: (name, ...values) => { uniforms[name] = values; },
+  getProgramParameter: () => true,
+  getShaderParameter: () => true
+}, { get: (obj, key) => obj[key] ?? noop });
+context.gl = gl;
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/space.js'), 'utf8'), context);
+vm.runInContext('start(); food=[]; age=3; p.inv=0; rift=null;', context);
+let shadow, pitch;
+graphics.ellipse = (x,y,rx,ry) => {
+  if (!x && !y) pitch = ry/rx;
+};
+graphics.arc = (x,y,r) => {
+  if (graphics.fillStyle === '#02020a') shadow = r;
+};
+function sampleIdle(title, t) {
+  shadow = pitch = undefined;
+  context.sampleTime = t;
+  vm.runInContext(`
+    age=clock=sampleTime;
+    p.spin=clock*1.85;
+    p.heat=clock===5 ? 1 : 0;
+    space=canvasSpace;
+    ${title ? 'titleArt()' : 'render()'};
+    space=glSpace;
+    ${title ? 'titleArt()' : 'render()'};
+  `,context);
+  assert.ok(shadow>0 && pitch>0 && uniforms.well[2]>0);
+  return [shadow,pitch.toFixed(6),...uniforms.well.slice(0,3),uniforms.frame[3]];
+}
+vm.runInContext('const canvasSpace=compatibilityRenderer(),glSpace=createSpace({getContext:()=>gl});',context);
+for (const title of [false,true]) {
+  const initial=sampleIdle(title,3),spin=uniforms.well[3];
+  for (const t of [3.3,5,7.2,12,23]) {
+    assert.deepEqual(sampleIdle(title,t),initial);
+    assert.ok(uniforms.well[3]>spin);
+  }
+}
 console.log('Star Eater smoke test passed.');

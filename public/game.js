@@ -42,7 +42,7 @@ function release(){keys={};stick=null}
 function play(){if(document.activeElement)document.activeElement.blur();mode='play';layer.hidden=true;$('hud').hidden=false;$('hud').style.display='block';$('pause').style.display='block';$('dash').style.display='block';release()}
 function start(){
 if(runType!==1&&!unlocked(build))build=0;
-pReady=true;collapse=null;audio();tone(90,420,.55);p={x:0,y:0,cx:0,cy:0,cxv:0,cyv:0,leanX:0,leanY:0,dx:0,dy:0,wake:[],heat:0,bank:0,spin:0,vx:0,vy:0,r:15,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,need:17,lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
+pReady=true;collapse=null;audio();tone(90,420,.55);p={x:0,y:0,cx:0,cy:0,cxv:0,cyv:0,leanX:0,leanY:0,dx:0,dy:0,wake:[],heat:0,spin:0,vx:0,vy:0,r:15,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,need:17,lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
 food=[];enemies=[];shots=[];fx=[];lasers=[];boss=null;age=0;enemyTime=5;bonus=0;shake=0;notice=0;earned=0;spawnCount=0;combo=comboTime=0;zoom=1;phase=0;dirX=1;dirY=0;
 initRun();
 for(let i=0;i<12;i++){let a=i*2.4,r=65+i*20;spawnFood(cos(a)*r,sin(a)*r,0)}
@@ -149,7 +149,6 @@ function flight(dt){
  p.cyv+=((p.y-p.cy)*follow*follow-2*follow*p.cyv)*dt;
  p.cx+=p.cxv*dt;p.cy+=p.cyv*dt;
  p.leanX=73*Math.tanh((p.x-p.cx)*.54/73);p.leanY=65*Math.tanh((p.y-p.cy)*.54/65);
- p.bank+=(p.heat-p.bank)*(1-Math.exp(-dt*6));
  p.heat*=Math.exp(-dt*3.1);
  p.spin+=(1.85+speed*.002+p.heat*2.3+surge*.012/dt)*dt;
  p.wake.push({x:p.x,y:p.y,boost:surge>0});if(p.wake.length>53)p.wake.shift();
@@ -263,7 +262,9 @@ if(boss)p.xp=min(p.need-1,p.xp)
 }
 function render(){
  c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,W,H);
- let project=space.game(W,H,U*zoom,clock,p,{food,enemies,boss,shots,fx,lasers,phase:phase%3,collapse,moon,age,shake,rift,reach:perk(1)+(runRule===3?2.25:0)});
+ // Heat accelerates the plasma. Only growth and a sun collapse resize the horizon.
+ const horizon=p.r*1.41*(collapse?1+sin(collapse.q*Math.PI)*1.25:1);
+ let project=space.game(W,H,U*zoom,clock,p,{horizon,food,enemies,boss,shots,fx,lasers,phase:phase%3,collapse,moon,age,shake,rift,reach:perk(1)+(runRule===3?2.25:0)});
  let [ox,oy]=project(0,0);if(combo>=4){c.fillStyle=gold;c.textAlign='center';c.font='900 14px monospace';c.fillText('×'+min(5,1+floor(combo/8))+'  /  '+combo,W/2+ox,H/2+oy-(p.r+36)*U*zoom)}
  for(let e of enemies){
   let [x,y]=project(e.x-p.x,e.y-p.y),n=max(abs(x)/(W*.46),abs(y)/(H*.42));
@@ -324,12 +325,12 @@ back=make(W*D,H*D);let b=back.getContext('2d');b.scale(D,D);b.fillStyle='#040613
 for(let i=0;i<80;i++){let x=random()*W,y=H*(.8-.6*x/W)+rand(-H*.27,H*.27),r=rand(.05,.4)*max(W,H),g=b.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,pick(['#5235bd10','#24468d16','#7026a90e','#15699710']));g.addColorStop(1,'#08072100');b.fillStyle=g;b.fillRect(x-r,y-r,r*2,r*2)}
 for(let i=0;i<W*H/600;i++){b.fillStyle=pick(['#8593ff6a','#ffffff61','#86faff50']);b.fillRect(random()*W,random()*H,random()*1.4,1)}
 stars=Array.from({length:420},()=>[random()*W,random()*H,rand(.05,.5),random()*TAU])
-}function background(cx,cy,r,spin,x=clock*16,y=0){
+}function background(cx,cy,r,x=clock*16,y=0){
 prepare();c.setTransform(D,0,0,D,0,0);c.drawImage(back,0,0,W,H);
 for(let [sx,sy,z,a] of stars){let xx=((sx-x*z)%W+W)%W,yy=((sy-y*z)%H+H)%H;
 let dx=xx-cx,dy=yy-cy,d=hypot(dx,dy)/r;
 if(d<12){
- let a=(1.74+.25*sin(spin))*Math.exp(-d*.49),k=1+3/(d*d+1);
+ let a=1.74*Math.exp(-d*.49),k=1+3/(d*d+1);
  xx=cx+k*(dx*cos(a)-dy*sin(a));yy=cy+k*(dy*cos(a)+dx*sin(a))
 }
 c.globalAlpha=.6+.32*sin(clock*1.6+a);disk(xx,yy,z*2.7,'#daeaff');if(z>.46){line(xx-3,yy,xx+3,yy,'#97baff',.6);line(xx,yy-3,xx,yy+3,'#97baff',.6)}}
@@ -346,11 +347,11 @@ c.restore()
 }
 function hole(x,y,r,hero=false){
 c.save();c.translate(x,y);let spin=hero?clock*1.48:p.spin;
-c.rotate(-.28-.085*sin(spin*.29));
+c.rotate(-.28);
 let hue=hero?'#ff8b57':phase===1?'#cf94ff':phase===2?'#ffbc63':'#ff8542';
 glow(0,0,r*3.1,hero?'#df3a9c':'#31aacd',.5);glow(0,0,r*1.65,hue,.88);
 function arcs(front){
-let n=hero?260:105,pitch=.48+.075*sin(spin*.37);
+let n=hero?260:105,pitch=.48;
 for(let j=0;j<n;j++){
  let q=j/n,d=1.16+q*1.97,a=j*2.39+spin*2.95/d**1.5;
  let rr=r*d;
@@ -380,9 +381,9 @@ c.globalAlpha=1;arcs(true);c.restore()
 }
 function titleArt(){
 let mobile=W<=720&&H>500,x=W*(mobile?.65:.727),y=H*(mobile?.235:.47),r=min(W*(mobile?.15:.102),H*.2);
-background(x,y,r,clock*1.48);planet(W*.91,H*.84,r*.56,2,-.37);planet(W*.54,H*.14,r*.21,1,.25);planet(W*.48,H*.88,r*.14,0,.2);
+background(x,y,r);planet(W*.91,H*.84,r*.56,2,-.37);planet(W*.54,H*.14,r*.21,1,.25);planet(W*.48,H*.88,r*.14,0,.2);
 for(let j=0;j<60;j++){let q=((j*.137+clock*.026)%1),a=j*2.17+clock*.13+q*1.4,l=r*(1.3+q*3.3);disk(x+cos(a)*l,y+sin(a)*l*.69,l*.0035,j%2?'#ffcd91':'#eedaff')}
-hole(x,y,r*(1+.015*sin(clock*2)),true)
+hole(x,y,r,true)
 }
 function enemyArt(e){
 let x=e.x,y=e.y,r=e.r;c.save();c.translate(x,y);
@@ -401,10 +402,10 @@ if(e.kind==='gunner'){ring(0,0,20,'#ff9b72',2);if(e.fire<.5)line(0,0,330,0,'#ff6
 }
 if(e.flash>0)disk(0,0,r,'#ffffffaa');c.restore()
 }
-function render(){
-let unit=U*zoom,ox=p.leanX+shake*.32*sin(clock*93),oy=p.leanY+shake*.32*sin(clock*81);
+function render(w,h,unit,t,player,{horizon}){
+let ox=p.leanX+shake*.32*sin(clock*93),oy=p.leanY+shake*.32*sin(clock*81);
 let cx=W/2+ox*unit,cy=H/2+oy*unit;
-background(cx,cy,p.r*1.41*unit,p.spin,p.x,p.y);
+background(cx,cy,horizon*unit,p.x,p.y);
 if(phase>0){glow(W*.22,H*.63,W*.8,phase===1?'#7b28dd':'#b72141',.28);glow(W*.89,H*.15,W*.55,phase===1?'#2052db':'#cc6722',.24)}
 c.save();c.translate(cx,cy);c.scale(unit,unit);
 for(let j=0;j<62;j++){
@@ -446,7 +447,7 @@ c.globalAlpha=1;
 for(let j=0;j<p.skills[0];j++){let [x,y]=moon(j);planet(x,y,12,j%3,-.4)}
 if(p.skills[5])for(let i=0;i<p.skills[5];i++){let a=i*TAU/p.skills[5]-age*1.8;c.save();c.translate(p.x+cos(a)*(p.r+19),p.y+sin(a)*(p.r+19));c.rotate(a);path([10,0,-5,6,-3,0,-5,-6],mint);c.restore()}
 if(p.inv>0)ring(p.x,p.y,p.r+9,p.dash>0?mint:'#ffffffa8',2);
-hole(p.x,p.y,p.r*1.41*(1+p.heat*.15+.04*sin(age*5)+(collapse?sin(collapse.q*Math.PI)*1.3:0)),false);
+hole(p.x,p.y,horizon);
 
 if(rift){
  glow(rift.x,rift.y,75,gold,.4);ring(rift.x,rift.y,67,gold,2);
