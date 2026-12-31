@@ -1,6 +1,6 @@
 # Star Eater · Eclipse
 
-A WebGL 2 gravity roguelite. Open `public/index.html` to play offline. The feedback service needs HTTPS and the Vercel function. Progress, unlocks and records are saved locally per browser origin. Sign-in is only for feedback.
+A WebGL 2 gravity roguelite. Open `public/index.html` to play offline. Devices without WebGL 2 use the same game with simplified Canvas graphics. The feedback service needs HTTPS and the Vercel function. Progress, unlocks and records are saved locally per browser origin. Sign-in is only for feedback.
 
 ## Flight controls
 

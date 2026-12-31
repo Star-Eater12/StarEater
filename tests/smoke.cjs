@@ -80,6 +80,7 @@ vm.runInContext(`
   assert.equal(phase,5);
   finish(false);assert.equal(meta.endless,p.mass);
   home();vault();guide();logbook();
+  space=compatibilityRenderer();home();frame(1500);start();step(.016);render();
 
 `, context);
 console.log('Star Eater smoke test passed.');
