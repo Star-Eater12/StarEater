@@ -216,11 +216,12 @@ function finish(win){
 function edge(distance){let a=random()*TAU,r=distance||min(W,H)/U/zoom*.63;return [p.x+cos(a)*r,p.y+sin(a)*r]}
 function spawnFood(x,y,type){
 if(x===undefined)[x,y]=edge(rand(245,R*1.29/zoom));
-if(type===undefined)type=random()<.095?1:0;
+if(type===undefined)type=random()<.065?1:0;
 food.push({x,y,type,r:type===0?rand(4,7):type===1?rand(12,21):10,seed:random()*TAU,id:floor(random()*3),vx:0,vy:0})
 }
 // Alternate pressure and recovery. Each sun unlocks more complex patrols.
 const roster={
+ ember:[14,3,'#ffb83c'],voidling:[11,4,'#c38aff'],
  scout:[15,2,'#ff5775'],gunner:[20,3,'#ff916b'],lancer:[17,3,'#ffba51'],
  weaver:[19,4,'#e077ff'],carrier:[24,6,'#ff7869'],drone:[10,1,'#ff596a'],
  warden:[23,6,'#ffcc6d']
@@ -230,13 +231,21 @@ const patrols=[
  ['warden','gunner','lancer','scout','carrier','weaver','gunner','lancer'],
  ['weaver','scout','lancer','warden','carrier','gunner','scout','lancer','gunner']
 ];
-const lessons={lancer:'Lancer  /  Sidestep the amber line',carrier:'Carrier  /  Watch for two drones',weaver:'Weaver  /  Dash through violet mines',warden:'Warden  /  Ram to break its shield'};
+const lessons={
+ ember:'Dwarf star  /  Dash through to absorb',
+ voidling:'Small black hole  /  Dash into its pull to absorb',
+ lancer:'Lancer  /  Sidestep the amber line',carrier:'Carrier  /  Watch for two drones',weaver:'Weaver  /  Dash through violet mines',warden:'Warden  /  Ram to break its shield'};
 function spawnEnemy(kind,point,offset=0){
  const [x,y]=point||edge();
  if(!kind){
   const list=patrols[min(phase,2)];
   kind=runRule===2&&spawnCount%2===0?'gunner':list[spawnCount%list.length];
   if((kind==='weaver'||kind==='warden')&&enemies.some(e=>e.kind===kind))kind='scout';
+  // Substitute patrol slots instead of increasing the enemy cap.
+  if(!boss && spawnCount%4===3){
+   const visitor=spawnCount%8===3?'ember':'voidling';
+   if(!enemies.some(e=>e.kind===visitor))kind=visitor
+  }
   spawnCount++;
  }
  const [r,base]=roster[kind],hp=base+(kind==='drone'?0:min(phase,8));
@@ -249,6 +258,13 @@ function spawnEnemy(kind,point,offset=0){
 function steer(e,a,d,dt){
  let v=94+min(5,phase)*18,orbit=25;
  switch(e.kind){
+  case 'ember':v=d>190?123:65;orbit=80*sin(age*2+e.turn);break;
+  case 'voidling':{
+   v=85;orbit=52;
+   const pull=dt*260*max(0,1-d/210);
+   if(!p.dash){p.vx-=cos(a)*pull;p.vy-=sin(a)*pull}
+   break
+  }
   case 'sun':v=d>275?165:d<145?-32:32;orbit=34;break;
   case 'gunner':v=d>250?105:d<175?-70:0;orbit=74;break;
   case 'drone':v=152;orbit=58*sin((age-e.born)*6);break;
@@ -328,6 +344,17 @@ boss={x,y,kind:'sun',born:age,r:54+(phase%3)*8,hp,max:hp,fire:2.1,flash:0,hit:0,
 }
 function burst(x,y,col,n=10,s=155){for(let i=0;i<n;i++){let a=random()*TAU,v=rand(30,s),life=rand(.17,.55);fx.push({x,y,vx:cos(a)*v,vy:sin(a)*v,life,max:life,col,r:rand(1.2,3.8)})}}
 function wave(x,y,r,col){fx.push({x,y,r,col,life:.36,max:.36,wave:true})}
+function absorbVisitor(e,d){
+ if(mode!=='play'||e.hp<=0||p.dash<=0||d>=p.r+e.r+22+p.skills[3]*12)return false;
+ if(e.kind!=='ember'&&e.kind!=='voidling')return false;
+ e.hp=0;
+ p.mass+=e.kind==='ember'?60:90;
+ p.energy=min(24,p.energy+3);
+ p.heat=min(1,p.heat+.25);
+ const color=roster[e.kind][2];
+ wave(p.x,p.y,95,color);burst(e.x,e.y,color,14);tone(165,640,.22);
+ return true
+}
 function hurt(e,d){
 if(mode!=='play'||e.hp<=0)return;
 if(e.shield){
@@ -479,7 +506,7 @@ let pull=108+24*perk(1)+(runRule===3?54:0)+48*p.skills[2]+p.lvl*3;
 gravityStep(dt,pull);
 food=food.filter(f=>!f.dead&&dist(f)<R*1.32/zoom);
 while(food.length<min(180,74+floor(R/22)))spawnFood();
-if((bonus-=dt)<0){bonus=2.2;let [a,b]=edge(rand(145,300));spawnFood(a,b,1)}
+if((bonus-=dt)<0){bonus=3.3;let [a,b]=edge(rand(145,300));spawnFood(a,b,1)}
 if((enemyTime-=dt)<=0){if(enemies.length<min(12,5+phase*2))spawnEnemy();enemyTime=boss?5.4:max(1.5,3.65-p.lvl*.17)+(spawnCount%6===0?2.2:0)}
 if(p.skills[1]&&(p.arc-=dt)<=0){let a=p.x,b=p.y;for(let e of nearby(290).slice(0,p.skills[1]+1+(p.skills[0]?1:0))){lasers.push({x:a,y:b,X:e.x,Y:e.y,life:.16});a=e.x;b=e.y;hurt(e,1+.5*p.skills[1]);p.arc=1.33}}
 if(p.skills[5]&&(p.gun-=dt)<=0){let e=nearby(520)[0];if(e){shots.push({x:p.x,y:p.y,target:e,r:5,life:1.4});p.gun=.62/(1+.33*p.skills[5])}}
@@ -498,6 +525,7 @@ for(let j=0;j<count;j++){let q=isSun&&phase%3===1?a+(j-3)*.17:a+j*TAU/count+(isS
 if(isSun&&phase%3===2&&e.turn%2===0){for(let j=-2;j<=2;j++){let q=a+j*.19;shots.push({x:e.x,y:e.y,vx:cos(q)*300,vy:sin(q)*300,r:6,life:4})}}
 e.fire=isSun?[1.65,e.turn%3===0?1.7:.48,1.1][phase%3]:2.4}
 }
+if(absorbVisitor(e,d))continue;
 if(p.dash>0&&d<p.r+e.r+22+p.skills[3]*12&&!e.rammed){e.rammed=true;hurt(e,7+2*p.skills[7]+p.skills[3]);wave(e.x,e.y,85,mint);shake=3}
 else if(d<p.r+e.r-3&&e.hp>0&&age-e.born>.24){if(p.inv<=0){
  let impact=isSun?260:118;
@@ -637,6 +665,79 @@ c.globalAlpha=.6+.32*sin(clock*1.6+a);disk(xx,yy,z*2.7,'#daeaff');if(z>.46){line
 c.globalAlpha=1
 }
 const palettes=[['#ffce99','#ff784f','#691e66'],['#80ffe1','#208dc3','#18234f'],['#fac4ff','#9e60ff','#35217a'],['#fff2a1','#f58844','#7f234c']];
+// One cached sprite per live collectible. Keep cosmetic randomness out of gameplay.
+function worldSprite(seed){
+ let state=Math.floor(seed/TAU*4294967296);
+ const roll=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+ const worlds=[
+  ['#134493','#22b8cc','#70be72','#fff3bd'], // archipelagos
+  ['#57244b','#cd5630','#ffae48','#ffefbc'], // dunes
+  ['#27405f','#579bdc','#acf4ff','#ffffff'], // glaciers
+  ['#281637','#6f3655','#ff5422','#ffda50'], // lava
+  ['#372359','#9951cb','#fba8cd','#ffe7e0'], // gas giants
+  ['#103252','#228d98','#6debc7','#f3ffdb']
+ ];
+ const kind=Math.floor(roll()*worlds.length),colors=worlds[kind];
+ const ringed=roll()<(kind>=4?.55:.14),size=ringed?144:88;
+ const img=make(size,size),b=img.getContext('2d'),r=40;
+ b.translate(size/2,size/2);
+ const hue=Math.round(roll()*64-32);
+ const tilt=roll()*1.7-.85,depth=.22+roll()*.24,span=1.36+roll()*.28;
+ function arc(front){
+  if(!ringed)return;
+  b.save();b.rotate(tilt);
+  for(let i=0;i<3;i++){
+   b.beginPath();b.ellipse(0,0,r*(span+i*.07),r*depth*(1+i*.05),0,front?0:Math.PI,front?Math.PI:TAU);
+   b.strokeStyle=colors[i+1];b.lineWidth=i===1?3:1.4;b.stroke()
+  }
+  b.restore()
+ }
+ arc(false);
+ b.save();b.beginPath();b.arc(0,0,r,0,TAU);b.clip();
+ b.save();b.rotate(tilt);b.fillStyle=colors[0];b.fillRect(-r,-r,80,80);
+ const grid=Float32Array.from({length:1024},roll);
+ function noise(x,y){
+  let i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j;
+  u*=u*(3-2*u);v*=v*(3-2*v);
+  const k=i+j*32;
+  return (grid[k]*(1-u)+grid[k+1]*u)*(1-v)+(grid[k+32]*(1-u)+grid[k+33]*u)*v
+ }
+ const scale=14+roll()*19,freq=.25+roll()*.38,sea=.4+roll()*.2;
+ for(let y=-40;y<40;y++){
+  const half=Math.sqrt(1600-y*y);
+  let start=-40,last=-1;
+  for(let x=-40;x<=40;x++){
+   let idx=-1;
+   if(x<40&&Math.abs(x)<=half){
+    const u=(x+42)/scale,v=(y+42)/scale;
+    let h=.65*noise(u,v)+.25*noise(u*2,v*2)+.1*noise(u*5,v*5);
+    if(kind>=4)h=.5+.33*Math.sin(y*freq+2*h+.003*x*x)+.3*(h-.5);
+    if(kind===3)h=1-Math.min(1,Math.abs(h-sea)*8);
+    if(kind===2)h+=.28*Math.abs(y)/40;
+    idx=h<sea-.14?0:h<sea?1:h<sea+.18?2:3
+   }
+   if(idx!==last){
+    if(last>=0){b.fillStyle=colors[last];b.fillRect(start,y,x-start,1)}
+    start=x;last=idx
+   }
+  }
+ }
+ if(kind>=4){
+  b.beginPath();b.ellipse(roll()*30-15,roll()*34-17,5+roll()*8,4,0,0,TAU);
+  b.fillStyle=colors[1];b.fill();b.strokeStyle=colors[3];b.stroke()
+ }
+ b.restore();
+ const shade=b.createRadialGradient(-18,-20,0,-13,-15,56);
+ shade.addColorStop(0,'#ffffff70');shade.addColorStop(.42,'#ffffff00');
+ shade.addColorStop(.83,'#080d32aa');shade.addColorStop(1,'#070720f5');
+ b.fillStyle=shade;b.fillRect(-40,-40,80,80);b.restore();
+ b.strokeStyle=colors[2];b.lineWidth=1.6;b.stroke();arc(true);
+ const tinted=make(size,size),out=tinted.getContext('2d');out.filter='hue-rotate('+hue+'deg)';out.drawImage(img,0,0);return tinted
+}
+function drawWorld(f){
+ const image=f.world||(f.world=worldSprite(f.seed)),half=image.width*f.r/80;
+ c.drawImage(image,f.x-half,f.y-half,half*2,half*2)
+}
 function planet(x,y,r,id,tilt=0){
 let [a,b,d]=palettes[id%4];c.save();c.translate(x,y);c.rotate(tilt);
 if(id===2){c.strokeStyle='#cdabff';c.lineWidth=r*.16;c.beginPath();c.ellipse(0,0,r*1.68,r*.34,0,Math.PI,TAU);c.stroke()}
@@ -695,6 +796,26 @@ let g=c.createRadialGradient(-r*.22,-r*.26,0,0,0,r);g.addColorStop(0,'#fffefa');
 for(let j=0;j<20;j++){let a=j*7.7,d=r*(.2+.65*sin(j*1.73)**2);ring(cos(a)*d,sin(a)*d,r*(.04+abs(sin(j))*.09),'#fff7e055',1.8)}
 ring(0,0,r,'#fff6bb',3);ring(0,0,r+12+sin(age*4)*4,col,1.3);
 if(e.fire<.55)ring(0,0,r+max(0,e.fire)*74,'#ff477a',4)
+}else if(e.kind==='ember'){
+ glow(0,0,r*3.1,'#ff6a17',.9);
+ c.rotate(age*.85);
+ for(let i=0;i<14;i++){
+  c.rotate(TAU/14);
+  path([-3,-r*.8,1,-r*(1.34+.23*sin(age*5+i*4)),3,-r*.8],'#ff9b27')
+ }
+ const g=c.createRadialGradient(-3,-4,0,0,0,r);
+ g.addColorStop(0,'#ffffff');g.addColorStop(.68,'#ffed82');g.addColorStop(1,'#ff5715');
+ disk(0,0,r,g);ring(0,0,r,'#ffe5a0',1.4)
+}else if(e.kind==='voidling'){
+ glow(0,0,r*3.7,'#8841ff',.85);
+ c.rotate(-.5);
+ for(let i=0;i<3;i++){
+  const q=(age*.8+i/3)%1;
+  ring(0,0,r*(2.5-1.45*q),'rgba(192,148,255,'+(.65*sin(q*Math.PI))+')',1.5)
+ }
+ disk(0,0,r,'#03020e');ring(0,0,r,'#eedaff',1.6);
+ c.beginPath();c.ellipse(0,0,r*1.85,r*.42,0,-.25,Math.PI+.25);
+ c.strokeStyle='#c681ff';c.lineWidth=3;c.stroke()
 }else{
 c.rotate(e.a||0);glow(0,0,r*2.5,roster[e.kind][2],.42);
 const sprite=silhouettes.indexOf(e.kind);
@@ -745,7 +866,7 @@ if(f.fall){
  c.save();c.translate(f.x,f.y);c.rotate(f.fall*6);c.scale(scale,scale*(1+.8*f.fall));c.translate(-f.x,-f.y)
 }
 if(!f.fall&&hypot(f.vx,f.vy)>82)line(f.x,f.y,f.x-f.vx*.085,f.y-f.vy*.085,"#92eeff66",3);
-if(f.type===1)planet(f.x,f.y,f.r,f.id,-.44);
+if(f.type===1)drawWorld(f);
 else if(f.type===2){glow(f.x,f.y,28,pink);line(f.x-7,f.y,f.x+7,f.y,'white',4);line(f.x,f.y-7,f.x,f.y+7,'white',4)}
 else{let r=f.r*(1+.1*sin(age*3+f.seed));glow(f.x,f.y,r*3.4,ice,.38);c.save();c.translate(f.x,f.y);c.rotate(f.seed+age*.64);path([0,-r*1.35,r,0,0,r*1.35,-r,0],ice);path([0,-r*1.35,0,r*1.35,-r,0],'#ecffff');c.restore()}
 if(f.fall)c.restore();
@@ -776,3 +897,4 @@ return (x,y)=>[(x+ox)*unit,(y+oy)*unit]
 }
 return {title:titleArt,stopTitle,game:render}
 }
+
