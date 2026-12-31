@@ -13,6 +13,7 @@ function resize(){
  W=innerWidth;H=innerHeight;D=min(devicePixelRatio||1,1.8,Math.sqrt(2350000/(W*H)));
  for(let cv of [canvas,$('overlay')]){cv.width=W*D;cv.height=H*D}
  U=clamp(min(W/910,H/630),.6,1.85);R=hypot(W,H)/U/2;
+ if(mode==='finale')return;
  if(pReady&&mode!=='intro'&&mode!=='vault')render()
 }
 let pReady=false;
@@ -62,11 +63,156 @@ panel(`<div class="micro">Level ${p.lvl} &nbsp; / &nbsp; +1 core banked</div><h2
 }
 function mutate(j){if(mode!=='choose')return;let i=options[j];if(p.skills[i]>=skills[i][4]){p.hp=min(p.max,p.hp+1);p.energy=24}else p.skills[i]++;if(i===4&&p.max<12){p.max++;p.hp=min(p.max,p.hp+2)}p.inv=1.25;play();tone(500,1000);if(runType===1&&p.lvl===6&&meta.day!==runDate){meta.day=runDate;addCore(4);message('Daily trial complete · +4 cores',gold)}else if(p.lvl%4===0)wake();else message(skills[i][1]+' online',skills[i][3])}
 function pauseRun(){if(mode==='pause'){play();return}if(mode!=='play')return;mode='pause';panel(`<div class="micro">Level ${p.lvl} · ${p.mass} mass · ${earned} ◆</div><h2>Orbit suspended</h2><p>Thrust with WASD, arrows or drag. Release to coast. Brake with X or hold the stick at center. Dash through red ships and suns with Space or the dash button. Dashing also clears nearby bullets. Absorb blue shards and planets to grow.</p><p style="margin-top:16px">${skills.map((s,i)=>p.skills[i]?s[1]+' '+p.skills[i]:'').filter(Boolean).join(' · ')||'No mutations yet'}</p><div class="buttons"><button class="primary" onclick="play()">Resume</button><button onclick="finish(false)">End run</button></div>`)}
+// The Last Sun. Keep the simulation frozen and use the existing overlay and audio mix.
+let finale=null;
+function beginFinale(){
+ mode='finale';release();collapse=null;
+ $('hud').hidden=true;$('pause').style.display='none';
+ const skip=document.createElement('button');
+ skip.textContent='Skip';skip.onclick=endFinale;
+ $('system').prepend(skip);
+ finale={time:0,skip,earth:earthGlobe()};
+}
+function endFinale(){
+ if(mode!=='finale')return;
+ finale.skip.remove();finale=null;finish(true)
+}
+function ease(a,b,t){let u=clamp((t-a)/(b-a),0,1);return u*u*(3-2*u)}
+function haze(x,y,r,col){
+ const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');disk(x,y,r,g)
+}
+// Orthographic sphere. Rotate the map beneath independent clouds and the night lights.
+function earthGlobe(){
+ const size=448,cv=document.createElement('canvas');cv.width=cv.height=size;
+ const ctx=cv.getContext('2d'),im=ctx.createImageData(size,size),buf=im.data;
+ const map=document.createElement('canvas');map.width=1080;map.height=540;
+ const m=map.getContext('2d');m.setTransform(3,0,0,-3,540,270);
+ function land(points){
+  m.beginPath();for(let i=0;i<points.length;i+=2)m.lineTo(points[i],points[i+1]);m.closePath();m.fill()
+ }
+ land([-17,15,-16,23,-6,36,10,37,11,33,23,32,32,31,43,12,51,12,48,4,42,-2,40,-11,35,-19,35,-24,26,-34,18,-35,12,-18,14,-12,9,2,2,6,-9,4,-15,10]);
+ land([-10,36,0,36,3,42,7,44,13,44,16,39,18,40,13,46,20,40,24,36,25,41,36,45,28,40,36,36,44,13,56,17,60,25,68,24,77,8,88,22,100,14,104,1,108,14,120,23,133,36,160,63,90,77,36,67,27,71,12,66,5,58,14,56,23,65,21,56,10,54,-5,48,-1,44,-9,43]);
+ land([-8,50,2,51,-4,59,-7,57,-4,54]);land([-11,51,-6,52,-6,55,-10,55]);
+ land([-81,8,-73,12,-62,10,-49,0,-35,-6,-40,-20,-50,-26,-55,-35,-64,-41,-68,-55,-75,-48,-71,-30,-76,-13,-82,-5]);
+ land([-168,67,-146,70,-115,69,-90,74,-60,60,-54,48,-69,44,-75,35,-81,25,-84,30,-96,28,-90,18,-86,21,-77,8,-84,9,-104,20,-117,32,-125,49,-144,59]);
+ land([-72,77,-41,84,-17,77,-42,60,-53,64]);land([50,-13,49,-23,44,-26,44,-18]);
+ land([-26,64,-15,64,-16,67,-25,67]);land([-180,-71,-60,-66,10,-73,180,-70,180,-90,-180,-90]);
+ const mask=m.getImageData(0,0,1080,540).data;
+ const pixels=[],lights=[];
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const u=(x+.5)*2/size-1,v=(y+.5)*2/size-1,z=sqrt(1-u*u-v*v);if(!z)continue;
+  const lat=Math.asin(-v)*360/TAU,lon=atan2(u,z)*360/TAU;
+  const w=sin(21*u+5*sin(v*13))+sin(45*v+9*u+3*sin(u*12+v*5))+sin(95*v+11*sin(u*6+v*3)+4*sin(u*15))+random()*1.7;
+  pixels.push(4*(y*size+x),floor(540+3*lon+w*.65),1080*floor(270-3*lat),max(.04,z*.78-u*.77-v*.18),Math.pow(1-z,3),max(0,w-1.85)*76,lat);
+ }
+ for(let [lon,lat] of [[-9,39],[-4,40],[0,52],[2,49],[5,52],[12,42],[13,52],[30,31],[31,30],[37,56],[28,41],[3,6],[18,-34],[-74,41],[-47,-23],[-43,-22],[46,25],[55,25],[72,19]]){
+  for(let i=0;i<55;i++)lights.push([lon+sin(i)*random()*4,lat+cos(i)*random()*3,random()])
+ }
+ const data=new Float32Array(pixels);
+ return function(t,r){
+  const turn=-7+(t-12)*3,fade=1-ease(14,19,t);
+  for(let k=0;k<data.length;k+=7){
+   const i=data[k],j=data[k+2]+((data[k+1]+turn*3)|0),a=data[k+3]*(.3+.7*fade),b=data[k+4],cloud=data[k+5],lat=data[k+6];
+   const ground=mask[j*4+3]>100,desert=ground&&lat>12&&lat<34;
+   buf[i]=a*((desert?215:ground?74:13)+cloud)+53*b;
+   buf[i+1]=a*((desert?169:ground?141:85)+cloud)+163*b;
+   buf[i+2]=a*((ground?93:185)+cloud)+235*b+12;buf[i+3]=255
+  }
+  ctx.putImageData(im,0,0);c.drawImage(cv,-r,-r,r*2,r*2);
+  for(let [lon,lat,s] of lights){
+   let a=(lon-turn)*TAU/360,b=lat*TAU/360;
+   if(cos(a)>0&&s>ease(14,18.7,t))disk(r*sin(a)*cos(b),-r*sin(b),r*(.002+s*.004),'#ffda88')
+  }
+ }
+}
+function horizonArt(x,y,r,t){
+ c.save();c.translate(x,y);c.rotate(-.16);
+ haze(0,0,r*3.7,'#f259263f');
+ c.globalCompositeOperation='lighter';
+ for(let i=0;i<44;i++){
+  const q=1+i*.054;
+  c.beginPath();c.ellipse(0,0,r*q,r*q*.17,0,0,TAU);c.strokeStyle='rgba(255,144,65,'+(.35/q/q)+')';c.lineWidth=r*.038;c.stroke()
+ }
+ for(let i=0;i<520;i++){
+  const q=1+(i*.618%1)*2.35,a=i*83+t*3/q;
+  disk(r*q*cos(a),r*q*.17*sin(a),r*.012,'#ffb95a9c')
+ }
+ c.globalCompositeOperation='source-over';disk(0,0,r,'#010106');ring(0,0,r,'#ffdeb0',r*.026);
+ for(let i=1;i<15;i++)ring(0,0,r*(1+i*.019),'#ff9b4026',r*.023);
+ c.restore()
+}
+function drawFinale(dt){
+ const f=finale,prev=f.time,t=f.time+=document.hidden?0:dt;
+ if(t>=29){endFinale();return}
+ for(let cue of [1,6.6,15,20.5])if(prev<cue&&t>=cue)tone(96,24,2.4,.09,'triangle');
+ const scale=min(W/1000,H/575),pull=ease(0.7,7,t),wide=ease(7,10,t),close=ease(11,14,t),loss=ease(15,22,t);
+ c.save();c.setTransform(D,0,0,D,0,0);c.fillStyle='#02040b';c.fillRect(0,0,W,H);
+ c.translate(W/2,H/2);c.scale(scale,scale);
+ for(let i=0;i<1200;i++){
+  const k=1+.1*(1-wide+close)+.003*t;
+  disk(((i*.75487766%1)-.5)*W/scale*k,((i*.56984029%1)-.5)*H/scale*k,.25+i%7*.11,i%4?'#bedcff80':'#fff4daba')
+ }
+ const hx=-230*(1-wide+close*(1-loss)),hr=85+16*pull-79*wide+82*close;
+ horizonArt(hx,0,hr,t);
+ if(t>7&&t<14){
+  c.save();c.globalAlpha=wide*(1-close);c.rotate(-.16);
+  const colors=['#b5aaa1','#ffbc71','#5dbbff','#e36544','#d9a77d','#f3d09e','#a6f8ef','#507cff'];
+  colors.forEach((col,i)=>{
+   let r=[83,114,151,192,253,325,387,460][i],a=[2,4,0,2.9,5,3.8,1,.34][i]+(t-11)*.45/(i+1);
+   c.beginPath();c.ellipse(0,0,r,r*.49,0,0,TAU);c.strokeStyle='#c8e3ff55';c.lineWidth=1;c.stroke();
+   if(i===2&&t>=11)return;
+   c.save();c.translate(r*cos(a),.49*r*sin(a));let s=[4,7,9,6,26,21,13,12][i];
+   let g=c.createRadialGradient(-s*.5,-s*.4,0,0,0,s);g.addColorStop(0,'white');g.addColorStop(.4,col);g.addColorStop(1,'#0a0c1a');disk(0,0,s,g);
+   if(i===5){c.beginPath();c.ellipse(0,0,37,7,-.25,0,TAU);c.strokeStyle=col;c.lineWidth=4;c.stroke()}
+   c.restore()
+  });c.restore()
+ }
+ const earth=t>=11,q=earth?loss:pull,r=(earth?9+142*close:148)*(1-q),x=earth?151+60*close-109*q:200-315*q;
+ if(r>.5){
+  c.save();c.translate(x,earth?-24*(1-close):0);c.scale(1+q*.85,1-q*.42);
+  haze(0,0,r*(earth?1.26:2.25),earth?'#258affaa':'#ff6600db');
+  if(earth){f.earth(t,r);ring(0,0,r,'#83deff',1.4)}
+  else{
+   let g=c.createRadialGradient(-.2*r,-.23*r,0,0,0,r);g.addColorStop(0,'#fffbea');g.addColorStop(.68,'#ffbe39');g.addColorStop(1,'#f95109');disk(0,0,r,g);
+   for(let i=0;i<2300;i++){let a=i*9.3+t*.13,d=r*sqrt(i/2300);disk(d*cos(a),d*sin(a),r*(.006+.012*sin(i)**2),i%2?'#fff9ab55':'#f544002a')}
+   ring(0,0,r,'#ffeb99',2)
+  }
+  c.restore()
+ }
+ if(q>0&&q<1){
+  c.save();c.globalCompositeOperation='lighter';c.globalAlpha=min(1,q*8,(1-q)*9);
+  for(let i=0;i<1800;i++){
+   let u=(i*.618+t*.44)%1,v=1-u,a=-u*u*1.48+sin(i*3)*.07;
+   let d=(x-hx-r*.7)*v+hr*u;
+   disk(hx+d*cos(a),d*sin(a)+v*r*.42*sin(i*7.31),.45+i%5*.46,earth?['#79cbff','#427ddf','#fff2bc'][i%3]:'#ff972e')
+  }c.restore()
+ }
+ c.restore();
+ c.save();c.setTransform(D,0,0,D,0,0);
+ c.fillStyle='#010207';c.globalAlpha=max(1-ease(0,.8,t),ease(22,24,t));c.fillRect(0,0,W,H);
+ function title(str,start,end,y,size,color){
+  c.globalAlpha=ease(start,start+.8,t)*(1-ease(end-1,end,t));c.fillStyle=color;c.textAlign='center';
+  c.font='bold '+min(size,W/str.length*1.25,H*.055)+'px Space, sans-serif';c.fillText(str,W/2,H*y)
+ }
+ title('THE LAST SUN',.5,5,.85,23,gold);
+ title('SOLAR SYSTEM',8.4,12.2,.85,19,ice);
+ title('EARTH',12.6,16.7,.85,22,ice);
+ title('No life remains.',21.8,25,.73,22,'#deefff');
+ title('STAR EATER',24,29,.46,44,'#ffffff');
+ title('E C L I P S E',24.4,29,.54,16,gold);
+ title('Music   /   Beyond the Horizon',24.8,29,.68,15,'#afc7dc');
+ c.restore()
+}
+
 function finish(win){
  if(mode==='over')return;
  if(runType===2)meta.endless=max(meta.endless,p.mass);
  if(runType===1){meta.dailyBest=max(meta.dailyDate===runDate?meta.dailyBest:0,p.mass);meta.dailyDate=runDate}
- mode='over';if(win)meta.wins++;addCore(0);tone(win?200:250,win?1200:35,.7);panel(`<div class="micro">${phase} suns eaten · +${earned} cores</div><h2>${win?'Galaxy devoured.':'Gravity collapsed.'}</h2><p>Level ${p.lvl} &nbsp; · &nbsp; ${p.mass.toLocaleString()} mass &nbsp; · &nbsp; ${floor(age/60)}m ${floor(age%60)}s</p><p style="margin-top:10px">${kills} ships · ${runRifts} rifts · ${peak} best chain ${p.mass>record?'· Personal best':''}</p><p style="margin-top:15px">${win?'You consumed the last sun. Try a different constellation of powers.':earned?'Your cores are safe. Spend them in the forge before diving back in.':'Dash through attackers. Steering away from a sun makes it chase you.'}</p><div class="buttons"><button class="primary" onclick="start()">New run →</button><button onclick="vault()">Forge · ${meta.cores} ◆</button><button onclick="home()">Title</button></div>`)}
+ if(win&&mode!=='finale'){
+  meta.wins++;addCore(0);
+  beginFinale();return
+ }
+ mode='over';addCore(0);tone(win?200:250,win?1200:35,.7);panel(`<div class="micro">${phase} suns eaten · +${earned} cores</div><h2>${win?'Galaxy devoured.':'Gravity collapsed.'}</h2><p>Level ${p.lvl} &nbsp; · &nbsp; ${p.mass.toLocaleString()} mass &nbsp; · &nbsp; ${floor(age/60)}m ${floor(age%60)}s</p><p style="margin-top:10px">${kills} ships · ${runRifts} rifts · ${peak} best chain ${p.mass>record?'· Personal best':''}</p><p style="margin-top:15px">${win?'The last light of Earth has faded.':earned?'Your cores are safe. Spend them in the forge before diving back in.':'Dash through attackers. Steering away from a sun makes it chase you.'}</p><div class="buttons"><button class="primary" onclick="start()">New run →</button><button onclick="vault()">Forge · ${meta.cores} ◆</button><button onclick="home()">Title</button></div>`)}
 function edge(distance){let a=random()*TAU,r=distance||min(W,H)/U/zoom*.63;return [p.x+cos(a)*r,p.y+sin(a)*r]}
 function spawnFood(x,y,type){
 if(x===undefined)[x,y]=edge(rand(245,R*1.29/zoom));
@@ -321,8 +467,9 @@ function bendShot(f,dt){
 
 function step(dt){
 if(collapse){
+if(phase===3&&runType!==2){finish(true);return}
 p.spin+=dt*4;collapse.q+=dt*.78;shake=2;
-if(collapse.q>=1){collapse=null;shake=6;burst(p.x,p.y,gold,85,360);wave(p.x,p.y,500,mint);tone(75,740,.54,.11);if(phase===3&&runType!==2)finish(true)}
+if(collapse.q>=1){collapse=null;shake=6;burst(p.x,p.y,gold,85,360);wave(p.x,p.y,500,mint);tone(75,740,.54,.11)}
 return
 }
 age+=dt;p.flash=max(0,p.flash-dt);updateRift(dt);notice-=dt;shake=max(0,shake-29*dt);if(notice<=0)$('toast').style.opacity=0;
@@ -399,6 +546,7 @@ if(typeof soundtrack!=='undefined'&&!$('mix').hidden){
  if(e.key==='Escape'){soundtrack.open(false);$('sound').focus();return}
  if(e.target.closest('#mix'))return
 }
+if(mode==='finale'){if(e.key==='Escape')endFinale();return}
 if(mode==='feedback'){if(e.key==='Escape')home();return}
 if(e.repeat)return;let k=e.key.toLowerCase();k=movingKeys[k]||k;
 if(mode==='choose'&&['1','2','3'].includes(k)){mutate(+k-1);return}
@@ -420,10 +568,11 @@ let accumulated=0;
 function frame(now){
 let dt=min(.08,(now-last)/1000);last=now;clock+=dt;
 if(mode==='intro'||mode==='vault')titleArt();
+else if(mode==='finale')drawFinale(dt);
 else if(mode==='play'){accumulated+=dt;
  while(accumulated>=1/120&&mode==='play'){step(1/120);accumulated-=1/120}
  if(mode!=='play')accumulated=0;
- render()}
+ if(mode!=='finale')render()}
 requestAnimationFrame(frame)
 }
 if(typeof soundtrack!=='undefined')soundtrack.init();
