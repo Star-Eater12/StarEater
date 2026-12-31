@@ -47,7 +47,7 @@ function logbook(){
 }
 function guide(){
  mode='guide';panel(`<div class="micro">Field manual</div><h2>How to play</h2>
- <p>Use WASD, arrows or drag. Collect cyan shards and planets to level up. Stay inside the gold rifts until the ring fills to heal and earn a core.</p><br>
+ <p>Thrust with WASD, arrows or drag. Release to coast. Brake with X or hold the stick at center. Collect cyan shards and planets to level up. Stay inside the gold rifts until the ring fills to heal and earn a core.</p><br>
  <p>Dash with Space or right-click to ram a target. Release movement to auto-aim. Absorb 24 objects to charge a burst, then press E to clear bullets and hit nearby enemies.</p><br>
  <p>Pair a cannon with gravity for piercing shots, or combine a moon and lightning for extra arcs. Defeat a sun every four levels.</p><div class="buttons"><button onclick="home()">Back</button></div>`)
 }
@@ -99,7 +99,7 @@ function hudUpdate(){
  $('sector').hidden=!!boss;$('boss').hidden=!boss;
  if(boss)$('boss').innerHTML=sunNames[phase%3]+' · '+Math.ceil(100*boss.hp/boss.max)+'%<div><i style="width:'+100*max(0,boss.hp/boss.max)+'%"></i></div>';
  else $('sector').innerHTML=sector+' <span>'+duration(age)+'</span>';
- let hint=boss?'Dash through the sun to damage it':rift?'Hold the gold ring · '+Math.ceil(rift.life)+'s':age<6?'Steer with WASD or drag':age<13?'Space to dash through ships':p.energy===24?'Press E to release a burst':'Next sun · Level '+(phase+1)*4;
+ let hint=boss?'Dash through the sun to damage it':rift?'Hold the gold ring · '+Math.ceil(rift.life)+'s':age<6?'WASD or drag · X to brake':age<13?'Space to dash through ships':p.energy===24?'Press E to release a burst':'Next sun · Level '+(phase+1)*4;
  $('hint').innerHTML='<b>◆ '+earned+' &nbsp; / &nbsp; '+phase+(runType===2?'':' of 3')+' SUNS</b>'+hint;
  for(let [id,name,key,q,str] of [['dash','Dash','Space',1-p.cd/p.cooldown,p.cd.toFixed(1)+'s'],['pulse','Burst','E',p.energy/24,Math.floor(p.energy/24*100)+'%']]){
   let el=$(id);el.disabled=q<1||!!collapse;el.style.setProperty('--pct',clamp(q,0,1)*100+'%');

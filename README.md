@@ -4,7 +4,7 @@ A WebGL 2 gravity roguelite. Open `public/index.html` to play offline. Devices w
 
 ## Flight controls
 
-- WASD, arrows or drag to move. Dash with Space, Shift, right-click or the dash control. Release steering to auto-aim.
+- WASD, arrows or drag to apply thrust. Release to coast. Hold X or center the touch stick to brake. Dash with Space, Shift, right-click or the dash control. Release steering to auto-aim.
 - Collect 24 objects to charge a burst. Press E to hit nearby enemies and clear incoming fire.
 - Hold a gold rift for 1.15 seconds to gain a core, recover health and charge your burst.
 - Choose a mutation with 1–3. Press Escape or P to pause.

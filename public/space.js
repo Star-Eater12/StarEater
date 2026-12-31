@@ -41,7 +41,25 @@ function createSpace(canvas){
  flat in float kind,seed;
  uniform vec4 frame;
  uniform vec4 view;
+ uniform vec4 well; // projected center, horizon radius and accumulated spin
  out vec4 outColor;
+ mat2 rotate2(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+ // Inverse projection of a bent sheet through the horizon's ground position.
+ vec3 fabric(vec2 offset){
+  vec2 q=offset/view.xy;
+  float z=-q.y/max(.12,sin(frame.w)-q.y*cos(frame.w)/view.z);
+  vec2 plane=vec2(q.x*(1.-z*cos(frame.w)/view.z),z);
+  float r=length(plane), reach=123.+well.z/view.y*1.65;
+  float sag=exp(-r/reach);
+  float wave=sin(r*.055-well.w*1.8);
+  vec2 grid=rotate2(-1.32*sag*sag)*plane*(1.-.87*sag+.024*wave*sag);
+  grid.y-=104.*sag;
+  grid=(grid+frame.yz)/64.;
+  vec2 line=abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
+  float d=min(line.x,line.y);
+  float light=(.5*exp(-d*d*1.8)+.10*exp(-d*.52))*(.12+1.6*sag)*(.9+.25*wave);
+  return mix(vec3(.33,.21,.94),vec3(.23,.88,1.),sag)*light*(1.-smoothstep(340.,710.,r));
+ }
  float hash(vec2 p){
    vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
    q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);
@@ -58,25 +76,33 @@ function createSpace(canvas){
   return step(cut,n)*(.4+.6*n)*(.7+.3*sin(2.*frame.x+n*691.))*(exp(-r*780.)+.14*exp(-r*45.));
  }
  vec3 sky(vec2 uv){
-  vec2 p=uv*vec2(view.w,1.)+frame.yz*.000075;
+  vec2 axis=vec2(view.w,1.);
+  vec2 rel=(uv-well.xy)*axis;
+  float d=length(rel)/well.z;
+  float twist=(2.65+.38*sin(well.w))*exp(-.51*d);
+  vec2 ray=rotate2(twist)*rel*(1.-5.7/(d*d+.48));
+  vec2 parallax=vec2(frame.y,-frame.z)*.00011;
+  vec2 p=ray+well.xy*axis+parallax;
   vec2 a=p*1.57+vec2(2.4,6.1);
   float veil=fb(a+vec2(fb(a*1.7),fb(a+4.)));
   float band=exp(-2.6*abs(p.y-p.x*.35-.36+veil*.9));
   float f=pow(veil,2.5)*band;
   vec3 col=vec3(.009,.014,.052)+1.52*f*mix(vec3(.13,.25,.58),tint.rgb,smoothstep(.33,.68,noise(a+7.)));
   col+=pow(max(0.,veil-.45),2.)*band*vec3(1.,.51,.64);
-  col+=stars(p*77.,.89)*vec3(.53,.73,1.)+stars(p*29.,.979)*vec3(1.,.86,.72);
+  col+=stars((p+parallax)*77.,.86)*vec3(.53,.73,1.)+stars((p+parallax*3.)*29.,.97)*vec3(1.,.86,.72);
   vec2 b=p*2.7+vec2(.34,2.1);
   float nebula=fb(b+veil*2.4);
   float ridge=exp(-9.*abs(nebula-.49+p.y*.27-p.x*.08));
   float mist=pow(noise(b*1.6+veil*2.),2.);
   col+=ridge*mist*(tint.rgb*.28+vec3(.015,.052,.09));
   col+=vec3(.1,.34,.45)*pow(nebula,5.)*band;
+  col+=vec3(.3,.64,1.)*exp(-abs(d-2.29)*3.)*(.22+stars(p*54.,.5));
+  if(frame.w>.01)col+=fabric(uv-well.xy);
   return col*(1.-smoothstep(.48,1.58,length(uv))*.56);
  }
  vec4 singularity(vec2 q){
   float t=frame.x;
-  q=mat2(.957,-.29,.29,.957)*q;
+  q=rotate2(-.29-.17*sin(well.w*.43))*q;
   float r=length(q);
   float a=atan(q.y,q.x);
   float x=q.x;
@@ -90,15 +116,22 @@ function createSpace(canvas){
   float dust=fb(vec2(u*6.,cos(b+t*1.1+u*2.)*3.-t));
   float disc=smoothstep(.86,1.14,u)*(1.-smoothstep(1.29,3.54,u))*(.31+streak*1.2+dust*.52);
   disc*=smoothstep(-.36,-.055,y)+smoothstep(.88,1.06,r)*(1.-smoothstep(-.36,-.055,y));
-  disc*=1.-.24*cos(b);
+  // Differential rotation and hot plasma dragged into spiral arms.
+  float arm=b+well.w+1.85*u;
+  float hot=pow(.5+.5*cos(arm*2.+.47*sin(arm*3.)),5.);
+  disc*=(.55+.88*hot+.29*sin(5.*arm+u*7.))*(1.-.29*cos(b));
+  caustic*=.52+.66*pow(.5+.5*cos(a*3.+well.w*3.+arc*4.),2.);
   float rim=abs(r-1.);
   float phot=exp(-rim*74.)*2.15+.34*exp(-rim*8.);
   float haze=.48*exp(-abs(y)*3.-abs(x)*.63)+.25*exp(-abs(r-1.)*2.4);
   float energy=.92*disc+caustic*(.53+.8*noise(vec2(a*16.+t,arc*42.)))+phot;
+  float knot=pow(.5+.5*cos(a*2.+well.w*2.+(r-1.)*6.),7.);
+  energy+=knot*exp(-abs(r-1.11)*7.)*1.32;
   float black=1.-smoothstep(.975,1.006,r);
   vec3 col=tint.rgb*(energy+haze)+vec3(1.,.83,.52)*pow(energy,3.)*.28;
   col=mix(col,vec3(.001,.002,.009),black*(1.-smoothstep(-.29,-.045,y)*smoothstep(.97,1.24,u)));
   col+=vec3(1.,.86,.62)*exp(-rim*95.);
+  col+=vec3(.34,.22,.94)*(.12+.57*knot)*exp(-abs(r-1.62)*3.);
   col+=vec3(.29,.12,.58)*exp(-rim*4.)*step(1.,r);
   col+=vec3(.24,.56,.92)*pow(max(0.,sin(a*23.+r*44.-t*5.)),8.)*.28*caustic;
   float opacity=max(black,max(smoothstep(.01,.5,energy),haze));
@@ -153,6 +186,8 @@ function createSpace(canvas){
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
  gl.useProgram(prog);
  const view=gl.getUniformLocation(prog,'view'),frame=gl.getUniformLocation(prog,'frame');
+ const well=gl.getUniformLocation(prog,'well');
+ let scaleY,aspect,distance;
  const batches=[];
  function batch(name,geometry,transparent=false){
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
@@ -216,19 +251,21 @@ function createSpace(canvas){
   if(id===2)rings(x,y,z,r,3,0xe3bbff,.38-cameraTilt,0,tilt);
   glow(x,y,z,r*1.96,colors[id],.59)
  }
- function singularity(x,y,z,r,phase,t){
+ function singularity(x,y,z,r,phase,t,spin=t*1.48){
+  const k=scaleY/(1-(z*cos(cameraTilt)+y*sin(cameraTilt))/distance);
+  gl.uniform4f(well,x*k/aspect,(y*cos(cameraTilt)-z*sin(cameraTilt))*k,r*k,spin);
   // The event horizon occludes rear debris. The luminous lens is composited in front.
   let off=r*1.13;
   sphere(x,y-off*sin(cameraTilt),z-off*cos(cameraTilt),r*.92,4,0x000000,0,0,0);
   for(let i=0;i<94;i++){
-   let a=i*33.5+t*(.85+.22*(i%7)),d=r*(1.55+1.6*Math.abs(sin(i*11.74)));
-   let u=cos(a)*d,v=sin(a)*d,dy=.30*u-.21*v+.09*r*sin(i*7.9);
+   let a=i*33.5+spin*(.55+.17*(i%7)),d=r*(1.55+1.6*Math.abs(sin(i*11.74)));
+   let u=cos(a)*d,v=sin(a)*d,dy=(.30+.17*sin(spin*.43))*u-.21*v+.09*r*sin(i*7.9);
    gem(x+u,y+dy*cos(cameraTilt)+v*sin(cameraTilt),z+v*cos(cameraTilt)-dy*sin(cameraTilt),r*(.006+.012*(i%3)),5,hues[phase],0,-a,pi/2,1,1.9,1,.28)
   }
   disc(x,y,z,r*3.75,6,hues[phase]);
  }
  function camera(w,h,unit,t,x,y,tilt,phase){
-  cameraTilt=tilt;
+  cameraTilt=tilt;scaleY=2*unit/h;aspect=w/h;distance=Math.max(h*1.17,w*.71)/unit;
   gl.uniform4f(view,2*unit/w,2*unit/h,Math.max(h*1.17,w*.71)/unit,w/h);
   gl.uniform4f(frame,t,x,y,tilt);
   bg(0,0,0,1,0,[0x7863e6,0xc45de0,0xeb485a,0xffb873][phase])
@@ -250,10 +287,10 @@ function createSpace(canvas){
   const {food,enemies,boss,shots,fx,lasers,phase,collapse,moon,age,shake}=objects;
   let p=player;
   const entry=Math.max(0,1-age/1.6)**3;
-  const plunge=Math.max(0,p.dash/.215);
-  let tilt=.87+.055*sin(age*.21)-.21*sin(pi*plunge)-.51*entry;
-  unit*=1+entry*1.35+.10*sin(pi*plunge);
-  let sx=shake*sin(t*203)*.68,sz=shake*sin(t*181)*.68;
+  const plunge=Math.max(0,p.dash/.28);
+  let tilt=.87+.055*sin(age*.21)-.048*sin(pi*plunge)**2-.22*entry-.055*p.bank;
+  unit*=1+entry*.56-.045*sin(pi*plunge)**2;
+  let sx=p.leanX+shake*sin(t*93)*.32,sz=p.leanY+shake*sin(t*81)*.32;
   camera(w,h,unit,t,p.x,p.y,tilt,phase);
   let dist=Math.max(h*1.17,w*.71)/unit;
   // Far field sits behind the play plane and drifts at a slower rate.
@@ -282,12 +319,14 @@ function createSpace(canvas){
    let q=1-p.flash/.48;
    for(let j=0;j<135;j++){
     let a=j*tau/135,r=370*q;
-    glow(cos(a)*r,0,sin(a)*r,42,0xffb047,1-q)
+    glow(sx+cos(a)*r,0,sz+sin(a)*r,42,0xffb047,1-q)
    }
   }
   for(let f of food){
    let x=f.x-px,z=f.y-pz,r=f.r,a=f.seed+t*.79,y=sin(a)*6;
    if(Math.abs(x)>w/unit*1.1||Math.abs(z)>h/unit*1.45)continue;
+   if(Math.hypot(f.vx,f.vy)>82)for(let j=1;j<9;j++)
+    glow(x-f.vx*j*.008,y,z-f.vy*j*.008,r*1.5,0x83eaff,.32-j*.035);
    if(f.type===1)planet(x,y,z,r*1.35,f.id,a,-.35+sin(f.seed)*.28);
    else{
     let col=f.type===2?0xff609c:0x50eaff;
@@ -348,24 +387,28 @@ function createSpace(canvas){
   for(let i=0;i<p.skills[5];i++){let a=t*-1.9+i*tau/p.skills[5],r=p.r+28;ship(sx+cos(a)*r,9,sz+sin(a)*r,9,5,0x4effe0,.5,a,0,1,.9,.7)}
   if(collapse){
    let {x,y,q,r}=collapse,l=Math.hypot(x-p.x,y-p.y),a=Math.atan2(y-p.y,x-p.x);
-   for(let i=0;i<58;i++){let v=Math.max(0,q-i*.005),b=a+7*v*v,d=(1-v)*(l+75*v);glow(cos(b)*d,0,sin(b)*d,r*(1-v),0xff8a30,.65)}
-   let b=a+7*q*q;sun(cos(b)*(1-q)*(l+75*q),sin(b)*(1-q)*(l+75*q),r*(1-q),(phase+2)%3)
+   for(let i=0;i<58;i++){let v=Math.max(0,q-i*.005),b=a+7*v*v,d=(1-v)*(l+75*v);glow(sx+cos(b)*d,0,sz+sin(b)*d,r*(1-v),0xff8a30,.65)}
+   let b=a+7*q*q;sun(sx+cos(b)*(1-q)*(l+75*q),sz+sin(b)*(1-q)*(l+75*q),r*(1-q),(phase+2)%3)
   }
   let pull=108+24*objects.reach+48*p.skills[2]+p.lvl*3;
   for(let j=0;j<68;j++){
    let a=t*.35+tau*j/68;
    glow(sx+cos(a)*pull,0,sz+sin(a)*pull,4.2,0x81edff,.47)
   }
-  if(p.dash>0){
-   for(let j=1;j<29;j++){
-    let d=j*6;
-    for(let k of [-1,1])glow(sx-p.dx*d+p.dy*p.r*k*.62,0,sz-p.dy*d-p.dx*p.r*k*.62,p.r,0x5cdfff,(29-j)*.012)
-   }
+  for(let j=0;j<p.wake.length;j++){
+   let f=p.wake[j],q=j/53;
+   if(Math.hypot(f.x-p.x,f.y-p.y)>p.r)
+    glow(f.x-px,0,f.y-pz,p.r*(.48+q),f.boost?0x45deff:0x806aff,q*(f.boost?.47:.12))
+  }
+  for(let i=0;i<88;i++){
+   let q=(i*.618+t*.17)%1,a=i*17.34+p.spin*.54+q*q*4.9,d=p.r*1.46+(1-q)*pull*.87;
+   let y=sin(i*6.9+p.spin)*d*.11;
+   glow(sx+cos(a)*d,y,sz+sin(a)*d,2+q*4,i%4?0x92beff:0xffba57,q*.88)
   }
   if(p.inv>0)halo(sx,0,sz,p.r*1.58,0x89ffec,.65);
-  singularity(sx,sz,0,p.r*1.13*(collapse?1+sin(collapse.q*pi)*1.25:1),phase,t);
+  singularity(sx,0,sz,p.r*1.29*(1+p.heat*.15)*(collapse?1+sin(collapse.q*pi)*1.25:1),phase,t,p.spin);
   flush();
-  return (x,z)=>{let k=unit*dist/Math.max(1,dist-z*cos(tilt));return [x*k,z*sin(tilt)*k]}
+  return (x,z)=>{x+=sx;z+=sz;let k=unit*dist/Math.max(1,dist-z*cos(tilt));return [x*k,z*sin(tilt)*k]}
  }
  return {title,game}
 }
