@@ -19,15 +19,17 @@ let pReady=false;
 onresize=resize;resize();
 function audio(){try{if(!ac)ac=new AudioContext();if(ac.state==='suspended')ac.resume()}catch(e){}}
 function tone(f,end,len=.1,amp=.04,type='sine'){if(muted||!ac)return;let a=ac.currentTime,o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(end,a+len);v.gain.setValueAtTime(amp,a);v.gain.exponentialRampToValueAtTime(.0001,a+len);o.connect(v);v.connect(ac.destination);o.start();o.stop(a+len)}
-function toggleSound(){muted=!muted;$('sound').textContent=muted?'SFX OFF':'SFX ON';audio();tone(500,800)}
 function titleArt(){c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,W,H);space.title(W,H,clock)}
 const key='StarEater.save.1';let meta={runs:0,suns:0,rifts:0,endless:0,dailyBest:0,cores:0,best:0,wins:0,perks:[0,0,0]},stored=true;
 try{Object.assign(meta,JSON.parse(localStorage.getItem(key)||'{}'))}catch(e){stored=false}
 function save(){try{localStorage.setItem(key,JSON.stringify(meta))}catch(e){stored=false}}
-function panel(html,intro=false){layer.hidden=false;layer.className=intro?'intro':'';layer.innerHTML='<section class="'+(intro?'':'center')+'">'+html+'</section>';layer.scrollTop=0;$('pause').style.display='none';$('hud').style.display='none';release()}
-function vault(){mode='vault';panel(`<div class="micro">◆ ${meta.cores} cores available</div><h2>Stellar forge</h2><p>Each level earns a core. Every sun earns five more. Forge upgrades stay with you between runs.</p><div class="grid">${[['♥','Dense core','Start with one extra heart.'],['◎','Long reach','Add 24 to your starting pull radius.'],['↯','Quick ignition','Shorten dash recharge by 0.18 seconds.']].map(([icon,n,d],i)=>{let l=meta.perks[i],cost=[3,8,15][l];return `<button class="card" style="--col:${[pink,mint,gold][i]}" onclick="forge(${i})" ${l===3||meta.cores<cost?'disabled':''}>${glyph([4,2,3][i],[pink,mint,gold][i])}<h3>${n}</h3><p>${d}</p><small>${l}/3 · ${l===3?'Max':cost+' ◆'}</small></button>`}).join('')}</div><div class="buttons"><button onclick="home()">Back</button><button class="primary" onclick="start()">Begin run →</button></div><small>${stored?'Saved on this device':'Storage unavailable · this session only'}</small>`)}
-function forge(i){let cost=[3,8,15][meta.perks[i]];if(cost&&meta.cores>=cost){meta.cores-=cost;meta.perks[i]++;save();tone(260,960,.3);vault()}}
-let collapse=null;let p,food,enemies,shots,fx,lasers,keys={},stick=null,age,enemyTime,bonus,shake,notice,boss,options,earned,spawnCount,comboTime,combo,zoom,phase,dirX,dirY;
+function panel(html,intro=false){
+ if(typeof soundtrack!=='undefined')soundtrack.volume();
+ if(mode!=='feedback'&&typeof activeForm!=='undefined')activeForm=null;
+ layer.hidden=false;layer.className=intro?'intro':'';layer.innerHTML='<section class="'+(intro?'':'center')+'">'+html+'</section>';layer.scrollTop=0;$('pause').style.display='none';$('hud').style.display='none';release()}
+function vault(){mode='vault';panel(`<div class="micro">◆ ${meta.cores} cores available</div><h2>Stellar forge</h2><p>Each level earns a core. Every sun earns five more. Forge upgrades stay with you between runs.</p><div class="grid">${[['♥','Dense core','Start with one extra heart.'],['◎','Long reach','Add 24 to your starting pull radius.'],['↯','Quick ignition','Shorten dash recharge by 0.18 seconds.']].map(([icon,n,d],i)=>{let l=meta.perks[i],cost=forgePrices[l];return `<button class="card" style="--col:${[pink,mint,gold][i]}" onclick="forge(${i})" ${l===3||meta.cores<cost?'disabled':''}>${glyph([4,2,3][i],[pink,mint,gold][i])}<h3>${n}</h3><p>${d}</p><small>${l}/3 · ${l===3?'Max':cost+' ◆'}</small></button>`}).join('')}</div><div class="buttons"><button onclick="home()">Back</button><button class="primary" onclick="start()">Begin run →</button></div><small>${stored?'Saved on this device':'Storage unavailable · this session only'}</small>`)}
+function forge(i){let cost=forgePrices[meta.perks[i]];if(cost&&meta.cores>=cost){meta.cores-=cost;meta.perks[i]++;save();tone(260,960,.3);vault()}}
+let collapse=null,mines=[];let p,food,enemies,shots,fx,lasers,keys={},stick=null,age,enemyTime,bonus,shake,notice,boss,options,earned,spawnCount,comboTime,combo,zoom,phase,dirX,dirY;
 const skills=[
 ['◉','Moon swarm','Gain a moon that smashes ships and blocks incoming fire.',mint,5],
 ['ϟ','Chain lightning','Strike nearby enemies automatically. More ranks add arcs.',ice,4],
@@ -39,13 +41,13 @@ const skills=[
 ['⟡','Flux engine','Move 15% faster and deal extra ram damage.',ice,3]
 ];
 function release(){keys={};stick=null}
-function play(){if(document.activeElement)document.activeElement.blur();mode='play';layer.hidden=true;$('hud').hidden=false;$('hud').style.display='block';$('pause').style.display='block';$('dash').style.display='block';release()}
+function play(){if(document.activeElement)document.activeElement.blur();mode='play';if(typeof soundtrack!=='undefined'){soundtrack.open(false);soundtrack.volume()}layer.hidden=true;$('hud').hidden=false;$('hud').style.display='block';$('pause').style.display='block';$('dash').style.display='block';release()}
 function start(){
 if(runType!==1&&!unlocked(build))build=0;
-pReady=true;collapse=null;audio();tone(90,420,.55);p={x:0,y:0,cx:0,cy:0,cxv:0,cyv:0,leanX:0,leanY:0,dx:0,dy:0,wake:[],heat:0,spin:0,vx:0,vy:0,r:15,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,need:17,lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
-food=[];enemies=[];shots=[];fx=[];lasers=[];boss=null;age=0;enemyTime=5;bonus=0;shake=0;notice=0;earned=0;spawnCount=0;combo=comboTime=0;zoom=1;phase=0;dirX=1;dirY=0;
+pReady=true;collapse=null;mines=[];audio();if(typeof soundtrack!=="undefined")soundtrack.begin();tone(90,420,.55);p={x:0,y:0,cx:0,cy:0,cxv:0,cyv:0,leanX:0,leanY:0,dx:0,dy:0,wake:[],heat:0,spin:0,vx:0,vy:0,r:15,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,seen:new Set(),need:evolutionCost(1),lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
+food=[];enemies=[];shots=[];fx=[];lasers=[];boss=null;age=0;enemyTime=3.6;bonus=0;shake=0;notice=0;earned=0;spawnCount=0;combo=comboTime=0;zoom=1;phase=0;dirX=1;dirY=0;
 initRun();
-for(let i=0;i<12;i++){let a=i*2.4,r=65+i*20;spawnFood(cos(a)*r,sin(a)*r,0)}
+for(let i=0;i<10;i++){let a=i*2.4,r=85+i*24;spawnFood(cos(a)*r,sin(a)*r,0)}
 for(let i=0;i<70;i++)spawnFood();play();message('Pull in the blue shards',mint,2.4)
 }
 function message(str,col=mint,d=1.6){$('toast').textContent=str;$('toast').style.color=col;$('toast').style.opacity=1;notice=d}
@@ -70,30 +72,143 @@ if(x===undefined)[x,y]=edge(rand(245,R*1.29/zoom));
 if(type===undefined)type=random()<.095?1:0;
 food.push({x,y,type,r:type===0?rand(4,7):type===1?rand(12,21):10,seed:random()*TAU,id:floor(random()*3),vx:0,vy:0})
 }
-function spawnEnemy(){
-let [x,y]=edge(),kind=spawnCount++%(runRule===2?2:4)===(runRule===2?0:2)?'gunner':'scout',hp=kind==='gunner'?3+phase:2+phase;
-enemies.push({x,y,kind,hp,max:hp,r:kind==='gunner'?20:15,fire:1.55,flash:0,hit:0,turn:random()*TAU})
+// Alternate pressure and recovery. Each sun unlocks more complex patrols.
+const roster={
+ scout:[15,2,'#ff5775'],gunner:[20,3,'#ff916b'],lancer:[17,3,'#ffba51'],
+ weaver:[19,4,'#e077ff'],carrier:[24,6,'#ff7869'],drone:[10,1,'#ff596a'],
+ warden:[23,6,'#ffcc6d']
+};
+const patrols=[
+ ['scout','lancer','gunner','scout','carrier','scout','weaver','gunner','lancer','scout'],
+ ['warden','gunner','lancer','scout','carrier','weaver','gunner','lancer'],
+ ['weaver','scout','lancer','warden','carrier','gunner','scout','lancer','gunner']
+];
+const lessons={lancer:'Lancer  /  Sidestep the amber line',carrier:'Carrier  /  Watch for two drones',weaver:'Weaver  /  Dash through violet mines',warden:'Warden  /  Ram to break its shield'};
+function spawnEnemy(kind,point,offset=0){
+ const [x,y]=point||edge();
+ if(!kind){
+  const list=patrols[min(phase,2)];
+  kind=runRule===2&&spawnCount%2===0?'gunner':list[spawnCount%list.length];
+  if((kind==='weaver'||kind==='warden')&&enemies.some(e=>e.kind===kind))kind='scout';
+  spawnCount++;
+ }
+ const [r,base]=roster[kind],hp=base+(kind==='drone'?0:min(phase,8));
+ let e={x,y,kind,hp,max:hp,r,fire:1.55,flash:0,hit:0,turn:random()*TAU,
+  charge:0,rush:0,shield:kind==='warden',born:age,vx:cos(offset)*(point?220:0),vy:sin(offset)*(point?220:0)};
+ enemies.push(e);
+ if(lessons[kind]&&!p.seen.has(kind)&&!boss){p.seen.add(kind);message(lessons[kind],roster[kind][2],2.65)}
+ return e
 }
+function steer(e,a,d,dt){
+ let v=94+min(5,phase)*18,orbit=25;
+ switch(e.kind){
+  case 'sun':v=d>275?165:d<145?-32:32;orbit=34;break;
+  case 'gunner':v=d>250?105:d<175?-70:0;orbit=74;break;
+  case 'drone':v=152;orbit=58*sin((age-e.born)*6);break;
+  case 'carrier':v=68;orbit=24;break;
+  case 'warden':v=e.shield?84:120;orbit=15;break;
+  case 'weaver':
+   v=d>220?125:d<136?-58:12;orbit=121;
+   if(e.fire<=0&&d<325&&mines.length<6){
+    mines.push({x:e.x,y:e.y,t:0});e.fire=2.7
+   }
+   break;
+  case 'lancer':
+   if(e.rush>0){
+    e.rush=max(0,e.rush-dt);e.a=e.lock;
+    e.vx=cos(e.lock)*625;e.vy=sin(e.lock)*625;
+    if(!e.rush){e.vx*=.17;e.vy*=.17}
+    return
+   }
+   if(e.charge>0){
+    e.a=e.lock;e.vx=e.vy=0;e.charge=max(0,e.charge-dt);
+    if(!e.charge){e.rush=.64;e.fire=3.45}
+    return
+   }
+   if(e.fire<=0&&d<318){
+    e.lock=a;e.charge=1.04;e.vx=e.vy=0;tone(230,520,.36,.038,'triangle');return
+   }
+   v=d>270?138:d<165?-98:0;orbit=82;break
+ }
+ if(runRule===3)v*=1.24;
+ if(d>R/zoom*.9)v=320;
+ const side=sin(e.turn+1)>0?1:-1,w=1-Math.exp(-(e===boss?1.7:4.7)*dt);
+ e.vx=(e.vx||0)*(1-w)+w*(cos(a)*v-sin(a)*side*orbit);
+ e.vy=(e.vy||0)*(1-w)+w*(sin(a)*v+cos(a)*side*orbit)
+}
+function updateMines(dt){
+ for(const f of mines){
+  f.t+=dt;
+  const d=dist(f);
+  if(d<80&&p.dash>0){
+   f.t=8;burst(f.x,f.y,violet);spawnFood(f.x,f.y,1);
+   p.energy=min(24,p.energy+3)
+  }else if(f.t>=1.15&&(d<64||f.t>=6.5)){
+   if(d<64)damage();
+   wave(f.x,f.y,64,violet);f.t=8
+  }
+ }
+ mines=mines.filter(f=>f.t<7&&dist(f)<R*1.6/zoom)
+}
+function warningArt(project){
+ function point(x,y){const [u,v]=project(x-p.x,y-p.y);return [W/2+u,H/2+v]}
+ c.save();
+ for(const f of mines){
+  const [x,y]=point(f.x,f.y),[a]=point(f.x+64,f.y),[,b]=point(f.x,f.y+64);
+  const live=f.t>=1.15;
+  c.beginPath();c.ellipse(x,y,abs(a-x),abs(b-y),0,0,TAU);
+  c.fillStyle=live?'#df6bff21':'#df6bff0a';c.fill();
+  c.strokeStyle=live?'#ee84ffbf':'#f9d6ff55';c.lineWidth=1.5;c.stroke();
+  ring(x,y,live?10:21-f.t*9,'#ffb3ff',1.8);
+  disk(x,y,4,'#fff2fd')
+ }
+ for(const e of enemies){
+  if(e.charge>0){
+   const [x,y]=point(e.x,e.y),[a,b]=point(e.x+400*cos(e.lock),e.y+400*sin(e.lock));
+   line(x,y,a,b,'#ff9b292c',11);c.setLineDash([11,6]);line(x,y,a,b,'#ffbe5c',2);
+   c.setLineDash([]);ring(x,y,13+22*e.charge,'#ffd891',2)
+  }
+  if(e.shield){const [x,y]=point(e.x,e.y);ring(x,y,e.r*1.47*U*zoom,'#ffd78a',2)}
+ }
+ c.restore()
+}
+const evolutionCost=level=>level===1?52:Math.round(34+22*level+1.12*level*level);
+const forgePrices=[5,14,28];
 const sunNames=['HELIOS','VIOLET GIANT','THE LAST SUN'];
 function wake(){
 let [x,y]=edge(min(W,H)/U/zoom*.37),hp=[44,105,185][phase%3]+floor(phase/3)*85;
-boss={x,y,kind:'sun',r:54+(phase%3)*8,hp,max:hp,fire:2.1,flash:0,hit:0,turn:0};enemies.push(boss);shots=[];p.cd=0;p.hp=min(p.max,p.hp+1);message('DASH THROUGH THE SUN',gold,2.4);tone(140,46,1,.1,'triangle')
+boss={x,y,kind:'sun',born:age,r:54+(phase%3)*8,hp,max:hp,fire:2.1,flash:0,hit:0,turn:0};enemies.push(boss);shots=[];mines=[];p.cd=0;p.hp=min(p.max,p.hp+1);message('DASH THROUGH THE SUN',gold,2.4);tone(140,46,1,.1,'triangle')
 }
 function burst(x,y,col,n=10,s=155){for(let i=0;i<n;i++){let a=random()*TAU,v=rand(30,s),life=rand(.17,.55);fx.push({x,y,vx:cos(a)*v,vy:sin(a)*v,life,max:life,col,r:rand(1.2,3.8)})}}
 function wave(x,y,r,col){fx.push({x,y,r,col,life:.36,max:.36,wave:true})}
 function hurt(e,d){
-if(mode!=='play'||e.hp<=0)return;e.hp-=d;e.flash=.1;
+if(mode!=='play'||e.hp<=0)return;
+if(e.shield){
+ if(d>=7){e.shield=false;wave(e.x,e.y,66,gold);tone(720,110,.21)}
+ else d*=.16
+}
+e.hp-=d;e.flash=.1;
 if(e.hp>0)return;
 burst(e.x,e.y,e===boss?gold:pink,e===boss?80:16,300);shake=max(shake,4);tone(145,39,.2,.06,'triangle');
 if(e===boss){
-collapse={x:e.x,y:e.y,r:e.r,q:0};phase++;meta.suns++;boss=null;shots=[];p.hp=p.max;p.inv=2;
+collapse={x:e.x,y:e.y,r:e.r,q:0};phase++;meta.suns++;boss=null;shots=[];mines=[];p.hp=p.max;p.inv=2;
 if(phase===1)p.skills[0]++;
 if(phase===2)p.skills[5]++;
 p.mass+=1000;addCore(5);shake=5;wave(e.x,e.y,490,gold);tone(300,32,1.05,.12,'triangle');
 if(phase===3&&runType!==2){message('THE LAST SUN FALLS',gold,2);return}
 message(phase===1?'SUN I   /   +1 ORBITAL MOON':phase===2?'SUN II   /   +1 PLASMA CANNON':'Sun consumed · +5 cores',gold,2.4);
 for(let i=0;i<12;i++)spawnFood(e.x+rand(-130,130),e.y+rand(-130,130),0)
-}else{kills++;for(let i=0;i<3;i++)spawnFood(e.x+rand(-18,18),e.y+rand(-18,18),i===0&&random()<.13?2:0)}
+ }else{
+ kills++;
+ if(e.kind==='carrier'&&enemies.length<14){
+  for(const side of [-1,1]){
+   const a=(e.a||0)+side*1.35;
+   spawnEnemy('drone',[e.x+cos(a)*34,e.y+sin(a)*34],a)
+  }
+ }
+ if(e.kind==='lancer'&&e.rammed){p.cd=min(p.cd,.4);wave(e.x,e.y,120,gold)}
+ const loot=e.kind==='drone'?1:e.kind==='warden'?6:3;
+ for(let i=0;i<loot;i++)spawnFood(e.x+rand(-18,18),e.y+rand(-18,18),i===0&&random()<.13?2:0)}
 }
 function damage(){if(p.inv>0||p.dash>0||mode!=='play')return;p.hp--;p.inv=1.08;shake=6;combo=0;burst(p.x,p.y,pink,18);tone(190,42,.35,.08,'sawtooth');if(p.hp<=0)finish(false)}
 function dash(){
@@ -111,7 +226,7 @@ function nearby(r){return enemies.filter(e=>e.hp>0&&dist(e)<r).sort((a,b)=>dist(
 function moon(j){let a=age*2.9+j*TAU/p.skills[0],r=66+p.r;return [p.x+cos(a)*r,p.y+sin(a)*r]}
 function eat(f){
 p.heat=min(1,p.heat+(f.type===1?.36:.105));
-let n=f.type===1?3:1;p.xp+=n;p.bites++;comboTime=1.35;combo++;peak=max(combo,peak);p.energy=min(24,p.energy+1);p.mass+=n*10*min(5,1+floor(combo/8));
+let n=f.type===1?3:1;if(!boss||p.xp<floor(p.need*.18))p.xp+=n;p.bites++;comboTime=1.35;combo++;peak=max(combo,peak);p.energy=min(24,p.energy+1);p.mass+=n*10*min(5,1+floor(combo/8));
 if(f.type===2)p.hp=min(p.max,p.hp+1);
 tone(330+min(15,combo)*24,800+combo%12*42,.09,.028);
 if(p.skills[6]&&p.bites%5===0){let r=145+p.skills[6]*35;wave(p.x,p.y,r,gold);for(let e of nearby(r))hurt(e,1+p.skills[6])}
@@ -211,25 +326,21 @@ return
 }
 age+=dt;p.flash=max(0,p.flash-dt);updateRift(dt);notice-=dt;shake=max(0,shake-29*dt);if(notice<=0)$('toast').style.opacity=0;
 if((comboTime-=dt)<=0)combo=0;
-p.inv-=dt;p.cd-=dt;flight(dt);
+p.inv-=dt;p.cd-=dt;flight(dt);updateMines(dt);
 let pull=108+24*perk(1)+(runRule===3?54:0)+48*p.skills[2]+p.lvl*3;
 gravityStep(dt,pull);
 food=food.filter(f=>!f.dead&&dist(f)<R*1.32/zoom);
 while(food.length<min(180,74+floor(R/22)))spawnFood();
 if((bonus-=dt)<0){bonus=2.2;let [a,b]=edge(rand(145,300));spawnFood(a,b,1)}
-if((enemyTime-=dt)<=0){if(enemies.length<6+phase*2)spawnEnemy();enemyTime=boss?3.7:max(1.1,3.2-p.lvl*.18)}
+if((enemyTime-=dt)<=0){if(enemies.length<min(12,5+phase*2))spawnEnemy();enemyTime=boss?5.4:max(1.5,3.65-p.lvl*.17)+(spawnCount%6===0?2.2:0)}
 if(p.skills[1]&&(p.arc-=dt)<=0){let a=p.x,b=p.y;for(let e of nearby(290).slice(0,p.skills[1]+1+(p.skills[0]?1:0))){lasers.push({x:a,y:b,X:e.x,Y:e.y,life:.16});a=e.x;b=e.y;hurt(e,1+.5*p.skills[1]);p.arc=1.33}}
 if(p.skills[5]&&(p.gun-=dt)<=0){let e=nearby(520)[0];if(e){shots.push({x:p.x,y:p.y,target:e,r:5,life:1.4});p.gun=.62/(1+.33*p.skills[5])}}
 let moons=Array.from({length:p.skills[0]},(_,j)=>moon(j));
 for(let e of enemies){
 if(e.hp<=0)continue;
 let d=dist(e),a=atan2(p.y-e.y,p.x-e.x);e.a=a;e.flash-=dt;e.hit-=dt;e.fire-=dt;
-let isSun=e===boss,gun=e.kind==='gunner',v=isSun?(d>275?165:d<145?-32:32):gun?(d>250?105:d<175?-70:0):94+phase*24;
-if(runRule===3)v*=1.24;if(d>R/zoom*.9)v=320;
-let orbit=isSun?34:gun?74:25,side=sin(e.turn+1)>0?1:-1;
-let w=1-Math.exp(-(isSun?1.7:4.7)*dt);
-e.vx=(e.vx||0)*(1-w)+w*(cos(a)*v-sin(a)*side*orbit);
-e.vy=(e.vy||0)*(1-w)+w*(sin(a)*v+cos(a)*side*orbit);
+let isSun=e===boss,gun=e.kind==='gunner';
+steer(e,a,d,dt);
 e.x+=e.vx*dt;e.y+=e.vy*dt;
 if(gun||isSun){
 if(e.fire<=0&&d<R/zoom){
@@ -240,7 +351,7 @@ if(isSun&&phase%3===2&&e.turn%2===0){for(let j=-2;j<=2;j++){let q=a+j*.19;shots.
 e.fire=isSun?[1.65,e.turn%3===0?1.7:.48,1.1][phase%3]:2.4}
 }
 if(p.dash>0&&d<p.r+e.r+22+p.skills[3]*12&&!e.rammed){e.rammed=true;hurt(e,7+2*p.skills[7]+p.skills[3]);wave(e.x,e.y,85,mint);shake=3}
-else if(d<p.r+e.r-3&&e.hp>0){if(p.inv<=0){
+else if(d<p.r+e.r-3&&e.hp>0&&age-e.born>.24){if(p.inv<=0){
  let impact=isSun?260:118;
  p.vx+=cos(a)*impact;p.vy+=sin(a)*impact;
  if(!isSun){e.vx=-cos(a)*390;e.vy=-sin(a)*390}
@@ -257,18 +368,19 @@ else{bendShot(f,dt);f.x+=f.vx*dt;f.y+=f.vy*dt;if(moons.some(([u,v])=>hypot(u-f.x
 shots=shots.filter(f=>f.life>0);lasers=lasers.filter(f=>(f.life-=dt)>0);
 for(let f of fx){f.life-=dt;if(!f.wave){f.x+=f.vx*dt;f.y+=f.vy*dt}}
 fx=fx.filter(f=>f.life>0).slice(-450);
-if(!collapse&&!boss&&p.xp>=p.need&&mode==='play'){p.xp-=p.need;p.lvl++;p.need=16+p.lvl*11+phase*14;p.r=min(56,p.r+2.4);addCore(1);choose()}
-if(boss)p.xp=min(p.need-1,p.xp)
+if(!collapse&&!boss&&p.xp>=p.need&&mode==='play'){p.xp-=p.need;p.lvl++;p.need=evolutionCost(p.lvl);p.r=min(56,p.r+2.4);addCore(1);choose()}
+if(boss)p.xp=min(floor(p.need*.18),p.xp)
 }
 function render(){
  c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,W,H);
  // Heat accelerates the plasma. Only growth and a sun collapse resize the horizon.
  const horizon=p.r*1.41*(collapse?1+sin(collapse.q*Math.PI)*1.25:1);
  let project=space.game(W,H,U*zoom,clock,p,{horizon,food,enemies,boss,shots,fx,lasers,phase:phase%3,collapse,moon,age,shake,rift,reach:perk(1)+(runRule===3?2.25:0)});
- let [ox,oy]=project(0,0);if(combo>=4){c.fillStyle=gold;c.textAlign='center';c.font='900 14px monospace';c.fillText('×'+min(5,1+floor(combo/8))+'  /  '+combo,W/2+ox,H/2+oy-(p.r+36)*U*zoom)}
+ warningArt(project);
+ let [ox,oy]=project(0,0);if(combo>=8){c.fillStyle=gold;c.textAlign='center';c.font='900 14px monospace';c.fillText('×'+min(5,1+floor(combo/8))+'  /  '+combo,W/2+ox,H/2+oy-(p.r+36)*U*zoom)}
  for(let e of enemies){
   let [x,y]=project(e.x-p.x,e.y-p.y),n=max(abs(x)/(W*.46),abs(y)/(H*.42));
-  if(n>1){c.save();c.translate(W/2+x/n,H/2+y/n);c.rotate(atan2(y,x));path([9,0,-6,6,-3,0,-6,-6],e===boss?gold:pink);c.restore()}
+  if(n>1){c.save();c.translate(W/2+x/n,H/2+y/n);c.rotate(atan2(y,x));path([9,0,-6,6,-3,0,-6,-6],e===boss?gold:roster[e.kind][2]);c.restore()}
   else if(e!==boss&&e.hp<e.max){let u=W/2+x-13,v=H/2+y-29;line(u,v,u+26,v,'#3f2941',3);line(u,v,u+26*e.hp/e.max,v,pink,3)}
  }
  if(stick){disk(stick.a,stick.b,47,'#ffffff10');ring(stick.a,stick.b,47,'#ffffff52',2);disk(stick.a+stick.x*40,stick.b+stick.y*40,17,'#ffffffe0')}
@@ -282,6 +394,10 @@ hudUpdate()
 }
 let movingKeys={arrowleft:'a',arrowright:'d',arrowup:'w',arrowdown:'s'};
 onkeydown=e=>{
+if(typeof soundtrack!=='undefined'&&!$('mix').hidden){
+ if(e.key==='Escape'){soundtrack.open(false);$('sound').focus();return}
+ if(e.target.closest('#mix'))return
+}
 if(mode==='feedback'){if(e.key==='Escape')home();return}
 if(e.repeat)return;let k=e.key.toLowerCase();k=movingKeys[k]||k;
 if(mode==='choose'&&['1','2','3'].includes(k)){mutate(+k-1);return}
@@ -309,7 +425,9 @@ else if(mode==='play'){accumulated+=dt;
  render()}
 requestAnimationFrame(frame)
 }
-home();requestAnimationFrame(frame);
+if(typeof soundtrack!=='undefined')soundtrack.init();
+if(typeof location!=='undefined'&&location.hash==='#feedback')feedback();else home();
+requestAnimationFrame(frame);
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();if(mode==='play')pauseRun()});
 canvas.addEventListener('webglcontextrestored',()=>{space=createSpace(canvas)||compatibilityRenderer();resize()});
 
@@ -397,7 +515,11 @@ if(e.fire<.55)ring(0,0,r+max(0,e.fire)*74,'#ff477a',4)
 }else{
 c.rotate(e.a||0);glow(0,0,r*2.5,pink,.35);c.scale(r/18,r/18);
 path([-9,-6,-22-random()*9,0,-9,6],'#ff965b');
-path([21,0,-14,17,-8,0,-14,-17],pink);path([13,0,-12,9,-6,0,-12,-9],'#531947');path([7,0,-5,4,-5,-4],'#fff4c9');
+path([21,0,-14,17,-8,0,-14,-17],roster[e.kind][2]);path([13,0,-12,9,-6,0,-12,-9],'#531947');path([7,0,-5,4,-5,-4],'#fff4c9');
+if(e.kind==='lancer'){path([35,0,-12,6,-12,-6],'#ffb53d');line(0,0,27,0,'#fff4d8',2)}
+if(e.kind==='carrier')for(const s of [-1,1]){disk(0,s*13,8,'#da5857');ring(0,s*13,6,'#ffe4b9',2)}
+if(e.kind==='weaver'){c.rotate(age*2);for(let i=0;i<4;i++){c.rotate(TAU/4);path([0,-6,9,-14,0,-25,-7,-13],'#eb85ff')}}
+if(e.kind==='warden')path([17,-21,25,-15,25,15,17,21,9,0],'#ffd278');
 if(e.kind==='gunner'){ring(0,0,20,'#ff9b72',2);if(e.fire<.5)line(0,0,330,0,'#ff668b66',1.5)}
 }
 if(e.flash>0)disk(0,0,r,'#ffffffaa');c.restore()

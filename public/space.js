@@ -82,8 +82,8 @@ function createSpace(canvas){
   float veil=fb(a+vec2(fb(a*1.7),fb(a+4.)));
   float band=exp(-2.6*abs(p.y-p.x*.35-.36+veil*.9));
   float f=pow(veil,2.5)*band;
-  vec3 col=vec3(.009,.014,.052)+1.52*f*mix(vec3(.13,.25,.58),tint.rgb,smoothstep(.33,.68,noise(a+7.)));
-  col+=pow(max(0.,veil-.45),2.)*band*vec3(1.,.51,.64);
+  vec3 col=vec3(.007,.015,.031)+1.15*f*mix(vec3(.09,.23,.39),tint.rgb,smoothstep(.33,.68,noise(a+7.)));
+  col+=pow(max(0.,veil-.45),2.)*band*vec3(.74,.65,.53);
   col+=stars((p+parallax)*77.,.86)*vec3(.53,.73,1.)+stars((p+parallax*3.)*29.,.97)*vec3(1.,.86,.72);
   vec2 b=p*2.7+vec2(.34,2.1);
   float nebula=fb(b+veil*2.4);
@@ -91,7 +91,12 @@ function createSpace(canvas){
   float mist=pow(noise(b*1.6+veil*2.),2.);
   col+=ridge*mist*(tint.rgb*.28+vec3(.015,.052,.09));
   col+=vec3(.1,.34,.45)*pow(nebula,5.)*band;
-  col+=vec3(.3,.64,1.)*exp(-abs(d-2.29)*3.)*(.22+stars(p*54.,.5));
+  col+=vec3(.27,.58,.74)*exp(-abs(d-2.29)*3.)*(.13+stars(p*54.,.53));
+  // Fine dust on top of the distant stellar nursery.
+  float dust=fb(p*9.+nebula*5.);
+  col+=(.48+hash(floor(p*950.))*.75)*pow(dust,3.)*band*vec3(.39,.54,.67);
+  col+=stars(p*165.,.927)*(.3+band*.65)*vec3(.77,.85,1.);
+  col+=vec3(.86,.47,.23)*pow(dust,2.)*exp(-abs(d-2.15)*1.46);
 
   return col*(1.-smoothstep(.48,1.58,length(uv))*.56);
  }
@@ -119,7 +124,9 @@ function createSpace(canvas){
   float band=smoothstep(1.05,1.4,u)*(1.-smoothstep(1.52,3.54,u));
   float front=1.-smoothstep(-.35,.04,q.y);
   float visible=mix(smoothstep(1.,1.16,r),1.,front);
-  float disc=band*visible*(.12+gas*1.12+fire*1.04)*(.87-.31*cos(b));
+  float filaments=noise(vec2(118.*u+4.*gas,8.*sin(b+spin*.77)));
+  float disc=band*visible*(.19+gas*1.16+fire*.71)*(.87-.26*cos(b))*(.64+.65*filaments);
+  disc+=.32*visible*exp(-abs(u-1.42)*39.);
   float arc=r-(1.14+.24*max(0.,sin(a)));
   float loop=exp(-abs(arc)*8.)*(.34+.85*abs(sin(a)))*plasma(a,arc+1.4,1.24);
   float rim=abs(r-1.);
@@ -129,7 +136,7 @@ function createSpace(canvas){
   float power=disc+edge+outside*loop;
   float haze=.23*exp(-abs(q.y)*1.8-abs(q.x)*.54)+.13*exp(-rim*2.);
   vec3 color=tint.rgb*(power+haze*outside)+vec3(1.,.79,.48)*pow(power,2.8)*.21;
-  color+=vec3(.29,.11,.48)*outside*exp(-rim*2.5);
+  color+=vec3(.23,.075,.025)*outside*exp(-rim*2.5);
   float alpha=max(1.-outside,smoothstep(.01,.82,power+haze));
   return vec4(color,alpha)*(1.-smoothstep(3.23,3.74,r));
  }
@@ -166,7 +173,25 @@ function createSpace(canvas){
     float k=.32+.68*noise(vec2(u*135.,seed));if(abs(u-1.47)<.029)discard;
     col=base*k*(.53+.45*smoothstep(-.52,.1,-p.z)); 
   }else if(kind==4.){
-    col=base*(.19+diff*.93)+pow(max(0.,dot(n,normalize(l+v))),20.)*.65+edge*base*.36;
+    vec3 lightDir=normalize(vec3(well.xy,-.25)+vec3(-.72,.58,-.16));
+    float warm=max(0.,dot(n,lightDir));
+    vec3 shine=vec3(1.,.66,.34);
+    if(seed<0.){
+     float fres=pow(max(0.,1.-facing),3.);
+     float seam=step(.939,fract(4.*p.x+sign(p.z)*p.z*1.8));
+     float fleck=noise(64.*p.xz);
+     float panel=noise(floor(p.xz*vec2(8.,21.)));
+     vec3 metal=base*(.84+.23*panel+.12*fleck-.28*seam);
+     vec3 silver=vec3(.57,.74,1.);
+     col=metal*(.25+.8*diff+.12*panel)+metal*shine*warm*1.62;
+     col+=shine*pow(max(0.,dot(n,normalize(lightDir+v))),21.)*1.2;
+     col+=silver*pow(max(0.,dot(n,normalize(v+vec3(.58,.42,-.45)))),30.)*.67;
+     col+=fres*(.22*silver+shine*warm*1.36);
+     if(seed==-3.)col+=vec3(.12,.43,.65)*fres;
+    }else{
+     float grain=noise(13.*(p.xy+p.z*.34))*.32+.68;
+     col=base*grain*(.13+diff*.65)+shine*warm*warm*.43+edge*base*.33;
+    }
   }else{
     col=base*(.58+.67*diff)+edge*.45+vec3(seed);
   }
@@ -226,6 +251,61 @@ function createSpace(canvas){
  for(let side of [-1,1]){
   let fin=[-1.12,.15,side*1.2];for(let m of [high,low]){tri(wing,tip,fin,m);tri(wing,tail,fin,m)}
  }
+ // A fighter built from lofted cross sections. Each material is one instanced draw.
+ const plating=[],shell=[],glass=[],markings=[],jets=[];
+ function loft(dest,sections,sides=8){
+  const loops=sections.map(([x,y,z,h,d])=>Array.from({length:sides},(_,i)=>{
+   const a=tau*(i+.5)/sides;
+   return [x,y+h*Math.cos(a),z+d*Math.sin(a)]
+  }));
+  function face(p,q,r){
+   const u=q.map((v,i)=>v-p[i]),v=r.map((w,i)=>w-p[i]);
+   const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+   for(let a of [p,q,r])dest.push(...a,...n)
+  }
+  for(let i=0;i<sides;i++){
+   let k=(i+1)%sides;
+   for(let j=1;j<loops.length;j++){
+    const a=loops[j-1],b=loops[j];face(a[i],a[k],b[i]);face(b[i],a[k],b[k]);
+   }
+   face(loops[0][i],sections[0].slice(0,3),loops[0][k]);
+   face(loops.at(-1)[i],loops.at(-1)[k],sections.at(-1).slice(0,3))
+  }
+ }
+ // Nose, fuselage, canopy and ventral spine.
+ loft(shell,[[-1.11,0,0,.14,.24],[-.65,.02,0,.34,.45],[.42,.01,0,.23,.36],[1.68,-.08,0,.05,.058]]);
+ loft(plating,[[-.68,.24,0,.1,.25],[.38,.16,0,.13,.27],[1.66,-.053,0,.04,.063]]);
+ loft(glass,[[-.28,.25,0,.06,.2],[.02,.29,0,.135,.188],[.32,.247,0,.11,.15],[.86,.107,0,.024,.094]]);
+ loft(markings,[[.9,.095,0,.023,.042],[1.65,-.01,0,.012,.02]]);
+ for(const s of [-1,1]){
+  // Swept wings and armoured tips.
+  loft(shell,[[-1.21,.04,s*1.41,.03,.095],[-.82,.05,s*.91,.115,.85],[-.25,.04,s*.65,.12,.58],[.72,-.03,s*.37,.04,.06]],4);
+  loft(plating,[[-1.09,.086,s*1.43,.032,.048],[-.66,.135,s*.94,.039,.71],[.55,.007,s*.48,.032,.05]],4);
+  loft(markings,[[-.88,.141,s*1.31,.016,.116],[-.47,.15,s*.988,.02,.156],[.31,.073,s*.55,.017,.03]],4);
+  loft(shell,[[-1.19,.042,s*1.47,.065,.063],[-.85,.1,s*1.47,.06,.06],[-.51,.1,s*1.48,.013,.028]]);
+  loft(plating,[[-1.07,.42,s*.76,.043,.027],[-.94,.39,s*.74,.287,.047],[-.31,.13,s*.63,.075,.05]],4);
+  // Twin nacelles, combustors, nozzle collars and intake stripes.
+  loft(shell,[[-1.32,.015,s*.52,.169,.162],[-1.04,.018,s*.52,.238,.219],[-.37,.016,s*.49,.259,.24],[.51,.018,s*.4,.131,.147],[.71,.008,s*.39,.057,.085]],10);
+  loft(plating,[[-.84,.178,s*.52,.127,.188],[-.25,.183,s*.49,.107,.194],[.71,.045,s*.38,.081,.099]]);
+  loft(markings,[[-.36,.204,s*.498,.117,.19],[-.19,.192,s*.494,.113,.19]]);
+  for(let j=0;j<4;j++){
+   let x=-1.29+j*.083,y=.199+j*.014;
+   loft(plating,[[x,.02,s*.52,y,y],[x+.027,.02,s*.52,y,y]],10)
+  }
+  loft(jets,[[-1.355,.02,s*.52,.142,.135],[-1.313,.02,s*.52,.155,.145]],12);
+  for(let i=0;i<4;i++)loft(shell,[[-.72+i*.062,.305,s*.52,.015,.11],[-.695+i*.062,.305,s*.52,.015,.11]],4)
+ }
+ const parts=[shell,plating,glass,markings,jets].map((mesh,i)=>batch('hull'+i,mesh));
+ function fighter(x,y,z,r,pitch,yaw,roll,paint,accent,thrust,stretch=[1,1,1],flash=false){
+  const palette=[0x263244,paint,0x0d253e,accent,thrust];
+  parts.forEach((draw,i)=>draw(x,y,z,r,i===4?5:4,flash?0xfff9ef:palette[i],pitch,yaw,roll,...stretch,i===4?.42:-1-i));
+  for(const s of [-1,1])for(let i=0;i<13;i++){
+   const k=i/13,dx=(-1.36-k*(roll?1.38:.78))*r*stretch[0],dy=.02*r,dz=s*r*.52*stretch[2];
+   const u=dx*cos(roll)-dy*sin(roll),v=dx*sin(roll)+dy*cos(roll);
+   const h=v*cos(pitch)-dz*sin(pitch),l=v*sin(pitch)+dz*cos(pitch);
+   glow(x+u*cos(yaw)-l*sin(yaw),y+h,z+u*sin(yaw)+l*cos(yaw),r*(.39-.2*k),thrust,.87*(1-k)**2)
+  }
+ }
  const bg=batch('sky',quad),sphere=batch('sphere',orb),rings=batch('rings',band),gem=batch('shards',diamond),ship=batch('ships',wing),stone=batch('rocks',rock),disc=batch('singularity',quad,true),light=batch('lights',quad,true);
  gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function flush(){
@@ -238,7 +318,7 @@ function createSpace(canvas){
   }
  }
  let cameraTilt=0;
- const colors=[0x398bd5,0xf79668,0x927cfd,0x52d5bf],hues=[0xff7834,0xb06fff,0xff3f61,0xffe185];
+ const colors=[0x398bd5,0xf79668,0x927cfd,0x52d5bf],hues=[0xff943e,0xb06fff,0xff3f61,0xffe185];
  const cos=Math.cos,sin=Math.sin;
  function glow(x,y,z,r,col,intensity=1){light(x,y,z,r,7,col,0,0,0,1,1,1,0,intensity)}
  function halo(x,y,z,r,col,opacity=1){light(x,y,z,r,8,col,0,0,0,1,1,1,0,opacity)}
@@ -266,19 +346,25 @@ function createSpace(canvas){
   cameraTilt=tilt;scaleY=2*unit/h;aspect=w/h;distance=Math.max(h*1.17,w*.71)/unit;
   gl.uniform4f(view,2*unit/w,2*unit/h,Math.max(h*1.17,w*.71)/unit,w/h);
   gl.uniform4f(frame,t,x,y,tilt);
-  bg(0,0,0,1,0,[0x7863e6,0xc45de0,0xeb485a,0xffb873][phase])
+  bg(0,0,0,1,0,[0x4583a6,0xa35ca6,0xb85a43,0xffb873][phase])
  }
  function title(w,h,t){
   camera(w,h,1,t,t*14,0,0,0);
-  let mobile=w<721&&h>500,x=w*(mobile?.16:.216),y=h*(mobile?.27:.025),r=Math.min(w*(mobile?.145:.109),h*.188);
+  let mobile=w<721&&h>510,x=w*(mobile?.06:.214),y=h*(mobile?.256:.066),r=Math.min(w*(mobile?.17:.112),h*(mobile?.132:.194));
   for(let i=0;i<130;i++){
    let a=t*.044+i*44.7,d=r*(2.1+1.6*Math.abs(sin(i*11.74))),z=d*sin(a)*.59;
    let px=cos(a)*d,py=.25*px+z*.48+r*.24*sin(i*38.1);
    stone(x+px,y+py,z,r*(.012+.058*(sin(i*14)*.5+.5)**4),4,0x787490,t*.17+i,a*2,i,1.3,1,.75)
   }
-  planet(x-r*1.6,y+r*1.65,-r*.86,r*.34,0,t*.12,-.25);
-  planet(x+r*1.17,y-r*1.78,r*.27,r*.52,2,t*.25,-.28);
-  planet(x-r*1.74,y-r*1.33,r*.29,r*.155,1,t*.19,.28);
+  planet(x-r*1.50,y+r*1.14,-r*.87,r*.24,0,t*.09,-.25);
+  planet(x+r*1.26,y+r*1.42,-r*.56,r*.25,2,t*.12,-.22);
+  // A flight of ships passes above the debris plane and catches the light of the disk.
+  const drift=sin(.22*t);
+  for(const [u,v,z,size] of [[-.94,-1.34,.4,.09],[.07,-1.44,.59,.12],[.78,-1.29,.84,.415]]){
+   const a=mobile?.64:1;
+   fighter(x+r*(u+.10*drift),y+r*(v+.055*sin(t*.4+u)),r*z,r*size*a,
+    -.25+.08*drift,4.14+.09*u,.71+.055*drift,0x9caabd,0xe05a18,0x47caff)
+  }
   singularity(x,y,0,r,0,t);flush()
  }
  function game(w,h,unit,t,player,objects){
@@ -360,25 +446,46 @@ function createSpace(canvas){
      for(let q=1;q<=4;q++)glow(x+cos(angle)*(r+q*14),0,z+sin(angle)*(r+q*14),10,0xff658c,.94)
     }
    }continue}
-   let bank=.36*sin(t*4+e.turn);
-   if(e.kind==='gunner'){
-    for(let i=0;i<3;i++){
-     let b=a+i*tau/3+t*1.85;
-     ship(x+cos(b)*22,sin(t)*5,z+sin(b)*22,8,4,0xffb777,.7,b+1.5)
-    }
+   let bank=.24*sin(t*4+e.turn);
+   const hull=e.flash>0?0xffffff:0xd43b36;
+   switch(e.kind){
+    case 'weaver':
+     sphere(x,0,z,r*.7,4,0x462465,0,t,.14);
+     for(let j=0;j<4;j++){
+      let b=t*1.7+j*pi*.5;
+      ship(x+cos(b)*r*.9,2,z+sin(b)*r*.9,r*.65,4,e.flash>0?0xffffff:0xcf54ed,.24,b+1.12);
+      glow(x+cos(b)*r,0,z+sin(b)*r,14,0xef42ff,.82)
+     }
+     gem(x,9,z,r*.47,5,0xf29af9,0,t,0);break;
+    case 'lancer':
+     fighter(x,0,z,r,bank,a,0,0xf8801d,0xffe584,0xff770c,[1.34,1,.48],e.flash>0);
+     if(e.charge>0||e.rush>0)glow(x,0,z,r*2.15,0xff9f16,.93);
+     break;
+    case 'gunner':
+     sphere(x,0,z,r*.84,4,hull,0,a,.07);
+     for(let i=0;i<3;i++){
+      let b=a+i*tau/3+t*1.85;
+      ship(x+cos(b)*19,4,z+sin(b)*19,9,4,0xffb777,.7,b+1.5)
+     }
+     gem(x,8,z,r*.5,5,0xff721d,0,a,pi/2,1,3.1,1,.32);
+     halo(x,0,z,r*1.62,0xff5478);if(e.fire<.48)for(let j=1;j<=16;j++)glow(x+cos(a)*j*18,0,z+sin(a)*j*18,9,0xff3434,.78);
+     break;
+    case 'carrier':
+     fighter(x,0,z,r,bank*.4,a,0,0xb32440,0xff9140,0xff5142,[.87,1.44,1],e.flash>0);
+     for(const i of [-1,1]){
+      let px=x-i*r*.81*sin(a),pz=z+i*r*.81*cos(a);
+      sphere(px,3,pz,r*.41,4,hull,.2,a,0,1.7,1,1);
+      glow(px,8,pz,r*.95,0xff6353,.98)
+     }break;
+    case 'warden':
+     fighter(x,0,z,r,bank,a,0,0xce7b32,0xffb54a,0xff5249,[.84,1.8,.87],e.flash>0);
+     if(e.shield)for(let j=-4;j<=4;j++){
+      const b=a+j*.335;
+      gem(x+cos(b)*r*1.33,1,z+sin(b)*r*1.33,5,5,0xffbe53,pi*.5,b,0,1,1.14,1,.08)
+     }break;
+    case 'drone':ship(x,1,z,r,5,0xff465d,bank,a,0,1,.86,.89,.16);glow(x,1,z,r*1.6,0xff4050,.84);break;
+    default:fighter(x,0,z,r,bank,a,0,0xec2c48,0xff9b58,0xff2345,[1,1,.85],e.flash>0)
    }
-   ship(x,0,z,r,4,e.flash>0?0xffffff:0xd91951,bank,a);
-   ship(x,4,z,r*.67,5,0xff8979,bank,a,0,1,1,.37,.11);
-   sphere(x,6,z,r*.27,4,0x311445,0,a,0,1.78,.74,1);
-   for(let k of [-1,1]){
-    let u=x-r*(cos(a)*.87+sin(a)*k*.79),v=z+r*(cos(a)*k*.79-sin(a)*.87);
-    ship(u+cos(a)*r*.45,3,v+sin(a)*r*.45,r*.36,4,0xf75466,bank,a,0,1.6,.9,.45);
-    for(let j=1;j<=6;j++){
-     let l=j*r*.24;glow(u-cos(a)*l,0,v-sin(a)*l,r*(.53-j*.055),0xff3856,1.52-j*.18)
-    }
-    gem(u,0,v,r*.3,5,0xff6239,0,a,pi/2,1,2.1,1,.4);glow(u,0,v,r*1.4,0xff303c,1.6)
-   }
-   if(e.kind==='gunner'){halo(x,0,z,r*1.62,0xff5478);if(e.fire<.48)for(let j=1;j<=16;j++)glow(x+cos(a)*j*18,0,z+sin(a)*j*18,9,0xff3434,.78)}
   }
   for(let s of shots){
    let col=s.target?0x49ffdb:0xff355e,x=s.x-px,z=s.y-pz;

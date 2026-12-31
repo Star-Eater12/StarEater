@@ -11,11 +11,29 @@ A WebGL 2 gravity roguelite. Open `public/index.html` to play offline. Devices w
 
 Expedition ends after three suns. Endless continues with stronger bosses. The daily trial rotates modifiers at midnight UTC with a standardized starting build. It awards four cores the first time you reach level six that day on this browser. The flight log lists unlocks.
 
+## Eclipse update
+
+Music starts after interaction. Adjust the music level and sound effects independently under Audio. The soundtrack is an original 64-second instrumental loop, Orbital Drift. Audio preferences and previous unlocks share the existing local save. Fonts are served locally with their licenses.
+
+| Threat | Counter |
+| --- | --- |
+| Scout | Ram it before contact. |
+| Gunner | Evade the targeting line or absorb shots with a moon. |
+| Lancer | Sidestep the locked amber line, or ram the ship to bring dash cooldown down to 0.4 seconds. |
+| Weaver | Violet mines arm after 1.15 seconds. Dash through one for charge and a planet, or clear the area with a burst. |
+| Carrier | Leave room for two drones when its hull breaks. |
+| Drone | Keep moving to avoid its weaving approach. |
+| Warden | Ram its shield or use a fully charged burst to break it. |
+
+The first mutation costs 52 XP. Subsequent costs are calculated in `evolutionCost`. Patrols introduce new behaviors during each sector. Boss fights bank up to 18% of the next level. Forge tiers cost 5, 14 and 28 cores.
+
 ## Deploy
 
 Use the repository root in Vercel. The game is served from `public` and the API from `api/suggestions.js`. Vercel installs the dependency in package.json. Run `npm test` with Node.js 22+ for simulated gameplay and mocked submission checks.
 
 ## Enable feedback
+
+Open the production feedback screen directly at [Send an idea](https://stareater.vercel.app/#feedback). The official Google Identity Services button opts into browser-mediated sign-in where supported, with popup support on other browsers. A retry replaces the button while retaining the current draft. Signed-in state applies only to the open form. A successful account selection never publishes anything by itself. After deployment, verify the signed-in confirmation and leave without publishing unless you intend to post.
 
 1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a Web application client. Add the exact origins of the deployed app, including `https://stareater.vercel.app` and `https://stareater-git-star-eater-3d-star-eater.vercel.app` when testing that preview. Audience settings must allow your players. The game uses a JavaScript callback and needs no Google client secret.
 2. Create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) limited to Star-Eater12/StarEater with Contents read and write. Set an expiration and rotate it before it expires. Never commit it.

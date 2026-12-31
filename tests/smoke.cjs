@@ -175,3 +175,33 @@ for (const title of [false,true]) {
   }
 }
 console.log('Star Eater smoke test passed.');
+
+vm.runInContext(`
+ runType=0;build=0;start();
+ assert.equal(p.need,52);
+ for(let i=1;i<20;i++)assert.ok(evolutionCost(i+1)>evolutionCost(i));
+ for(let i=0;i<10;i++)spawnEnemy();
+ for(const kind of ['lancer','carrier','weaver','gunner','scout'])assert.ok(enemies.some(e=>e.kind===kind));
+ // The Lancer locks its firing line so lateral movement really does evade it.
+ enemies=[];
+ const lancer=spawnEnemy('lancer',[190,0]);lancer.fire=0;
+ steer(lancer,Math.PI,190,.01);
+ assert.ok(lancer.charge>0);
+ for(let i=0;i<130;i++)steer(lancer,1.8,190,h);
+ assert.ok(lancer.rush>0&&lancer.vx<0&&abs(lancer.vy)<1e-6);
+ lancer.rammed=true;p.cd=2;hurt(lancer,7);assert.equal(p.cd,.4);
+ const carrier=spawnEnemy('carrier',[180,0]);
+ hurt(carrier,10);assert.equal(enemies.filter(e=>e.kind==='drone').length,2);
+ const warden=spawnEnemy('warden',[100,0]);
+ hurt(warden,2);assert.ok(warden.hp>warden.max-1&&warden.shield);
+ hurt(warden,7);assert.ok(!warden.shield);
+ const weaver=spawnEnemy('weaver',[50,0]);weaver.fire=0;steer(weaver,Math.PI,50,h);
+ assert.equal(mines.length,1);p.dash=.2;updateMines(h);assert.equal(p.energy,3);assert.equal(mines.length,0);
+ p.dash=0;p.inv=0;
+ mines=[{x:0,y:0,t:0}];const hpBefore=p.hp;updateMines(.95);assert.equal(p.hp,hpBefore);
+ updateMines(.25);assert.equal(p.hp,hpBefore-1);
+ mines=[{x:10,y:15,t:0}];p.energy=24;pulse();assert.equal(mines.length,0);
+ for(let i=0;i<3;i++){spawnEnemy('lancer');spawnEnemy('weaver');spawnEnemy('warden')}
+ space=glSpace;render();space=canvasSpace;render();
+`,context);
+console.log('Patrol, timing and counterplay checks passed.');

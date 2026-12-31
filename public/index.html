@@ -2,19 +2,32 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050817">
+<meta name="theme-color" content="#050a10">
 <title>Star Eater • Eclipse</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./style.css">
 </head><body>
 <canvas id="sky"></canvas><canvas id="overlay"></canvas>
 <div id="hud" hidden>
  <div class="vitals"><div class="split"><b id="level"></b><span id="mass"></span></div><div class="rail"><i id="bar"></i></div><div id="health"></div></div>
- <div id="sector"></div><div id="boss"></div><div id="toast"></div>
+ <div id="sector"></div><div id="boss"></div><div id="toast" role="status"></div>
  <div id="hint"></div><div id="abilities"><button id="pulse"></button><button id="dash"></button></div>
 </div>
 <div id="layer" class="intro"></div>
-<div id="system"><button id="pause" aria-label="Pause" onclick="pauseRun()">Ⅱ</button><button id="sound" onclick="toggleSound()">Audio on</button></div>
+<div id="system">
+ <button id="pause" aria-label="Pause" onclick="pauseRun()"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
+ <button id="sound" aria-label="Audio settings" aria-controls="mix" aria-expanded="false" title="Audio settings"><svg viewBox="0 0 24 24"><path d="M2 10v4m5-8v12m5-15v18M17 7v10m5-8v6"/></svg><span>Audio</span></button>
+ <button id="screen" aria-label="Toggle fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
+ <div id="mix" hidden>
+  <div class="split"><strong>Audio</strong><button id="closeMix" aria-label="Close settings">×</button></div>
+  <label for="musicVolume" class="split">Music <output id="musicValue"></output></label>
+  <input type="range" min="0" max="100" step="1" id="musicVolume">
+  <div class="split">Sound effects <button id="sfx"></button></div><span id="mixNotice" role="status"></span>
+ </div>
+</div>
 <script src="./space.js"></script>
 <script src="./deck.js"></script>
+<script src="./feedback.js"></script>
+<script src="./audio.js"></script>
 <script src="./game.js"></script>
 </body></html>
