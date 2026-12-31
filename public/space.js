@@ -422,7 +422,7 @@ function createSpace(canvas){
     glow(x-f.vx*j*.008,y,z-f.vy*j*.008,r*1.5,0x83eaff,.32-j*.035);
    if(f.type===1)planet(x,y,z,r*1.35,f.id,a+q*5,-.35+sin(f.seed)*.28);
    else{
-    let col=f.type===2?0xff609c:0x50eaff;
+    let col=f.wreck?0xff735f:f.type===2?0xff609c:0x50eaff;
     gem(x,y,z,r*1.13,5,col,a+q*5,a*1.4,.4,1,1+q*1.8,1,.12);
     glow(x,y,z,r*4.7,col,.83);
     if(f.type===2)halo(x,y,z,r*1.8,col)
@@ -504,7 +504,7 @@ function createSpace(canvas){
    for(let i=0;i<58;i++){let v=Math.max(0,q-i*.005),b=a+7*v*v,d=(1-v)*(l+75*v);glow(sx+cos(b)*d,0,sz+sin(b)*d,r*(1-v),0xff8a30,.65)}
    let b=a+7*q*q;sun(sx+cos(b)*(1-q)*(l+75*q),sz+sin(b)*(1-q)*(l+75*q),r*(1-q),(phase+2)%3)
   }
-  let pull=108+24*objects.reach+48*p.skills[2]+p.lvl*3;
+  let pull=objects.pull;
   for(let j=0;j<p.wake.length;j++){
    let f=p.wake[j],q=j/53;
    if(Math.hypot(f.x-p.x,f.y-p.y)>p.r)

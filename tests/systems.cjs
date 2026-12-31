@@ -87,3 +87,30 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  assert.equal(el('official').hidden,false);
  console.log('Audio and feedback UI checks passed.');
 })().catch(err=>{console.error(err);process.exitCode=1});
+
+// Isolate the Web Audio graph from the feedback mocks above.
+async function testScore(){
+ const starts=[],gains=[],cuts=[];
+ const param=values=>({setTargetAtTime(v){values.push(v)}});
+ const node=props=>({connect(other){return other},...props});
+ const ac={currentTime:1,createGain:()=>node({gain:param(gains)}),
+  createMediaElementSource:()=>node(),createDelay:()=>node({delayTime:{}}),
+  createBiquadFilter:()=>node({frequency:param(cuts)}),
+  createBufferSource:()=>node({start:(t,offset)=>starts.push(offset),stop:noop}),
+  decodeAudioData:async()=>({})};
+ const ctx=vm.createContext({ac,Audio:function(){return {...mockAudio,currentTime:1.2,paused:true}},
+  audio:noop,document:{},location:{protocol:'https:'},$:()=>({}),
+  fetch:async()=>({arrayBuffer:async()=>({})}),meta:{music:50},mode:'play',
+  phase:0,boss:null,enemies:[],combo:0,p:{skills:[1,0],flash:0}});
+ const exec=s=>vm.runInContext(s,ctx);
+ exec(source('audio')+';soundtrack.begin()');await tick();
+ exec('soundtrack.react()');const quiet=cuts.at(-1);
+ exec('phase=1;combo=16;ac.currentTime++;soundtrack.react()');
+ assert.ok(cuts.at(-1)>quiet);
+ exec('phase=2;ac.currentTime++;soundtrack.react()');
+ assert.deepEqual(starts,[0,16]);
+ exec('meta.music=0;soundtrack.begin()');
+ assert.equal(gains.at(-1),0);
+ console.log('Adaptive mix, both sector changes and mute passed.');
+}
+testScore().catch(err=>{console.error(err);process.exitCode=1});

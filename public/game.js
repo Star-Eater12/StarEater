@@ -28,8 +28,36 @@ function panel(html,intro=false){
  if(typeof soundtrack!=='undefined')soundtrack.volume();
  if(mode!=='feedback'&&typeof activeForm!=='undefined')activeForm=null;
  layer.hidden=false;layer.className=intro?'intro':'';layer.innerHTML='<section class="'+(intro?'':'center')+'">'+html+'</section>';layer.scrollTop=0;$('pause').style.display='none';$('hud').style.display='none';release()}
-function vault(){mode='vault';panel(`<div class="micro">◆ ${meta.cores} cores available</div><h2>Stellar forge</h2><p>Each level earns a core. Every sun earns five more. Forge upgrades stay with you between runs.</p><div class="grid">${[['♥','Dense core','Start with one extra heart.'],['◎','Long reach','Add 24 to your starting pull radius.'],['↯','Quick ignition','Shorten dash recharge by 0.18 seconds.']].map(([icon,n,d],i)=>{let l=meta.perks[i],cost=forgePrices[l];return `<button class="card" style="--col:${[pink,mint,gold][i]}" onclick="forge(${i})" ${l===3||meta.cores<cost?'disabled':''}>${glyph([4,2,3][i],[pink,mint,gold][i])}<h3>${n}</h3><p>${d}</p><small>${l}/3 · ${l===3?'Max':cost+' ◆'}</small></button>`}).join('')}</div><div class="buttons"><button onclick="home()">Back</button><button class="primary" onclick="start()">Begin run →</button></div><small>${stored?'Saved on this device':'Storage unavailable · this session only'}</small>`)}
-function forge(i){let cost=forgePrices[meta.perks[i]];if(cost&&meta.cores>=cost){meta.cores-=cost;meta.perks[i]++;save();tone(260,960,.3);vault()}}
+const forgePaths=[
+ ['Dense core',4,pink,'+1 starting heart'],
+ ['Long reach',2,mint,'+24 pull radius'],
+ ['Quick ignition',3,gold,'−0.18 s dash cooldown'],
+ ['Tidal lock',0,violet,'Planets strike nearby ships on capture. +36 blast radius per rank.'],
+ ['Echo burst',6,ice,'Each burst releases a second wave. +2 damage per rank.'],
+ ['Storm relay',1,gold,'Rifts call lightning on nearby ships. +1 strike per rank.']
+];
+// Append new ranks in memory without touching the old balance or save key.
+meta.perks=forgePaths.map((_,i)=>meta.perks?.[i]??0);
+const priceFor=i=>(i<3?forgePrices:[15,30,50,80,120])[meta.perks[i]];
+function vault(){
+ mode='vault';
+ panel(`<div class="micro">◆ ${meta.cores} cores available</div><h2>Stellar forge</h2>
+ <p>Permanent upgrades for Expedition and Endless. Select a card to buy one rank.</p>
+ <div class="grid forge">${forgePaths.map(([name,id,col,desc],i)=>{
+  const cost=priceFor(i);
+  return `<button class="card" style="--col:${col}" onclick="forge(${i})" ${!cost||meta.cores<cost?'disabled':''}>
+  ${glyph(id,col)}<h3>${name}</h3><p>${desc}</p><small>${meta.perks[i]}/5 · ${cost?cost+' ◆':'Max'}</small></button>`
+ }).join('')}</div>
+ <div class="buttons"><button onclick="home()">Back</button><button class="primary" onclick="start()">Begin run →</button></div>
+ <small>${stored?'Saved on this device':'Storage unavailable · this session only'}</small>`)
+}
+function forge(i){
+ const cost=priceFor(i);
+ if(cost&&meta.cores>=cost){
+  const scroll=layer.scrollTop;
+  meta.cores-=cost;meta.perks[i]++;save();tone(260,960,.3);vault();layer.scrollTop=scroll
+ }
+}
 let collapse=null,mines=[];let p,food,enemies,shots,fx,lasers,keys={},stick=null,age,enemyTime,bonus,shake,notice,boss,options,earned,spawnCount,comboTime,combo,zoom,phase,dirX,dirY;
 const skills=[
 ['◉','Moon swarm','Gain a moon that smashes ships and blocks incoming fire.',mint,5],
@@ -45,9 +73,18 @@ function release(){keys={};stick=null}
 function play(){space.stopTitle?.();if(document.activeElement)document.activeElement.blur();mode='play';if(typeof soundtrack!=='undefined'){soundtrack.open(false);soundtrack.volume()}layer.hidden=true;$('hud').hidden=false;$('hud').style.display='block';$('pause').style.display='block';$('dash').style.display='block';release()}
 function start(){
 if(runType!==1&&!unlocked(build))build=0;
-pReady=true;collapse=null;mines=[];audio();if(typeof soundtrack!=="undefined")soundtrack.begin();tone(90,420,.55);p={x:0,y:0,cx:0,cy:0,cxv:0,cyv:0,leanX:0,leanY:0,dx:0,dy:0,wake:[],heat:0,spin:0,vx:0,vy:0,r:15,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,seen:new Set(),need:evolutionCost(1),lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
+pReady=true;collapse=null;mines=[];audio();if(typeof soundtrack!=="undefined")soundtrack.begin();tone(90,420,.55);p={x:0,y:0,cx:0,cy:0,cxv:0,cyv:0,leanX:0,leanY:0,dx:0,dy:0,wake:[],heat:0,spin:0,vx:0,vy:0,r:15,echo:0,feed:0,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,seen:new Set(),need:evolutionCost(1),lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
 food=[];enemies=[];shots=[];fx=[];lasers=[];boss=null;age=0;enemyTime=3.6;bonus=0;shake=0;notice=0;earned=0;spawnCount=0;combo=comboTime=0;zoom=1;phase=0;dirX=1;dirY=0;
 initRun();
+// Preserve the opening tutorial, then vary the order of later patrols.
+p.patrols=patrols.map((list,i)=>{
+ const order=list.slice(),first=i?0:3;
+ if(runType!==1)for(let j=order.length-1;j>first;j--){
+  const k=first+floor(random()*(j-first+1));
+  [order[k],order[j]]=[order[j],order[k]]
+ }
+ return order
+});
 for(let i=0;i<10;i++){let a=i*2.4,r=85+i*24;spawnFood(cos(a)*r,sin(a)*r,0)}
 for(let i=0;i<70;i++)spawnFood();play();message('Pull in the blue shards',mint,2.4)
 }
@@ -58,9 +95,21 @@ mode='choose';tone(320,1250,.4);let pool=skills.map((_,i)=>i).filter(i=>p.skills
 if(pool.length<3)pool=skills.map((_,i)=>i);
 if(p.lvl===2)options.push(pick([0,1,5]));
 while(options.length<3){let i=pick(pool);if(!options.includes(i))options.push(i)}
-panel(`<div class="micro">Level ${p.lvl} &nbsp; / &nbsp; +1 core banked</div><h2>Choose a mutation</h2><p>${p.lvl%4===0?'Sun approaching. Dash through its core.':p.skills[5]&&!p.skills[2]?'Gravity Well unlocks piercing plasma.':p.skills[0]&&!p.skills[1]?'Chain Lightning gains an extra arc with a moon.':'Choose your next power.'}</p><div class="grid">${options.map((i,j)=>{let [icon,n,d,col]=skills[i];if(p.skills[i]>=skills[i][4]){n='Overclock';d='Restore one heart and recharge your burst.'}return `<button class="card" style="--col:${col}" onclick="mutate(${j})">${glyph(i,col)}<h3>${n}</h3><p>${d}</p><small>[${j+1}] &nbsp; ${p.skills[i]?'Rank '+(p.skills[i]+1):'New power'}</small></button>`}).join('')}</div><small>Choose with 1 · 2 · 3 or tap a power</small>`)
+panel(`<div class="micro">Level ${p.lvl} &nbsp; / &nbsp; +1 core banked</div>
+ <h2>Choose a mutation</h2>
+ <div class="draft">${options.map((i,j)=>{
+  let [,name,desc,col,cap]=skills[i],rank=p.skills[i];
+  const full=rank>=cap;
+  if(full){name='Overclock';desc='Restore one heart and recharge your burst.'}
+  else if(i===1&&p.skills[0])desc='Your moons add an extra lightning arc.';
+  else if(i===5&&p.skills[2])desc='Gravity Well lets homing shots pierce a second ship.';
+  return `<button style="--col:${col}" onclick="mutate(${j})">
+   ${glyph(i,col)}<span><b>${name}</b><small>${full?'Instant':rank?'Rank '+rank+' → '+(rank+1):'New'}</small>
+   <span class="detail">${desc}</span></span><kbd>${j+1}</kbd></button>`
+ }).join('')}</div><small>${p.lvl%4===0?'Sun approaching · Dash through its core':'Press 1–3 or tap a mutation'}</small>`)
+layer.className='evolve';
 }
-function mutate(j){if(mode!=='choose')return;let i=options[j];if(p.skills[i]>=skills[i][4]){p.hp=min(p.max,p.hp+1);p.energy=24}else p.skills[i]++;if(i===4&&p.max<12){p.max++;p.hp=min(p.max,p.hp+2)}p.inv=1.25;play();tone(500,1000);if(runType===1&&p.lvl===6&&meta.day!==runDate){meta.day=runDate;addCore(4);message('Daily trial complete · +4 cores',gold)}else if(p.lvl%4===0)wake();else message(skills[i][1]+' online',skills[i][3])}
+function mutate(j){if(mode!=='choose')return;let i=options[j];if(p.skills[i]>=skills[i][4]){p.hp=min(p.max,p.hp+1);p.energy=24}else p.skills[i]++;if(i===4&&p.max<14){p.max++;p.hp=min(p.max,p.hp+2)}p.inv=1.25;play();tone(500,1000);if(runType===1&&p.lvl===6&&meta.day!==runDate){meta.day=runDate;addCore(4);message('Daily trial complete · +4 cores',gold)}else if(p.lvl%4===0)wake();else message(skills[i][1]+' online',skills[i][3])}
 function pauseRun(){if(mode==='pause'){play();return}if(mode!=='play')return;mode='pause';panel(`<div class="micro">Level ${p.lvl} · ${p.mass} mass · ${earned} ◆</div><h2>Orbit suspended</h2><p>Thrust with WASD, arrows or drag. Release to coast. Brake with X or hold the stick at center. Dash through red ships and suns with Space or the dash button. Dashing also clears nearby bullets. Absorb blue shards and planets to grow.</p><p style="margin-top:16px">${skills.map((s,i)=>p.skills[i]?s[1]+' '+p.skills[i]:'').filter(Boolean).join(' · ')||'No mutations yet'}</p><div class="buttons"><button class="primary" onclick="play()">Resume</button><button onclick="finish(false)">End run</button></div>`)}
 function finish(win){
  if(mode==='over')return;
@@ -69,8 +118,8 @@ function finish(win){
  mode='over';if(win)meta.wins++;addCore(0);tone(win?200:250,win?1200:35,.7);panel(`<div class="micro">${phase} suns eaten · +${earned} cores</div><h2>${win?'Galaxy devoured.':'Gravity collapsed.'}</h2><p>Level ${p.lvl} &nbsp; · &nbsp; ${p.mass.toLocaleString()} mass &nbsp; · &nbsp; ${floor(age/60)}m ${floor(age%60)}s</p><p style="margin-top:10px">${kills} ships · ${runRifts} rifts · ${peak} best chain ${p.mass>record?'· Personal best':''}</p><p style="margin-top:15px">${win?'You consumed the last sun. Try a different constellation of powers.':earned?'Your cores are safe. Spend them in the forge before diving back in.':'Dash through attackers. Steering away from a sun makes it chase you.'}</p><div class="buttons"><button class="primary" onclick="start()">New run →</button><button onclick="vault()">Forge · ${meta.cores} ◆</button><button onclick="home()">Title</button></div>`)}
 function edge(distance){let a=random()*TAU,r=distance||min(W,H)/U/zoom*.63;return [p.x+cos(a)*r,p.y+sin(a)*r]}
 function spawnFood(x,y,type){
-if(x===undefined)[x,y]=edge(rand(245,R*1.29/zoom));
-if(type===undefined)type=random()<.095?1:0;
+if(x===undefined)[x,y]=edge(rand(max(245,pullRadius()*1.34),R*1.29/zoom));
+if(type===undefined)type=random()<.055?1:0;
 food.push({x,y,type,r:type===0?rand(4,7):type===1?rand(12,21):10,seed:random()*TAU,id:floor(random()*3),vx:0,vy:0})
 }
 // Alternate pressure and recovery. Each sun unlocks more complex patrols.
@@ -88,7 +137,7 @@ const lessons={lancer:'Lancer  /  Sidestep the amber line',carrier:'Carrier  /  
 function spawnEnemy(kind,point,offset=0){
  const [x,y]=point||edge();
  if(!kind){
-  const list=patrols[min(phase,2)];
+  const list=p.patrols[phase%3];
   kind=runRule===2&&spawnCount%2===0?'gunner':list[spawnCount%list.length];
   if((kind==='weaver'||kind==='warden')&&enemies.some(e=>e.kind===kind))kind='scout';
   spawnCount++;
@@ -174,7 +223,7 @@ function warningArt(project){
  c.restore()
 }
 const evolutionCost=level=>level===1?52:Math.round(34+22*level+1.12*level*level);
-const forgePrices=[5,14,28];
+const forgePrices=[5,14,28,55,95];
 const sunNames=['HELIOS','VIOLET GIANT','THE LAST SUN'];
 function wake(){
 let [x,y]=edge(min(W,H)/U/zoom*.37),hp=[44,105,185][phase%3]+floor(phase/3)*85;
@@ -195,12 +244,17 @@ if(e===boss){
 collapse={x:e.x,y:e.y,r:e.r,q:0};phase++;meta.suns++;boss=null;shots=[];mines=[];p.hp=p.max;p.inv=2;
 if(phase===1)p.skills[0]++;
 if(phase===2)p.skills[5]++;
-p.mass+=1000;addCore(5);shake=5;wave(e.x,e.y,490,gold);tone(300,32,1.05,.12,'triangle');
+p.feed+=60;p.mass+=1000;addCore(5);shake=5;wave(e.x,e.y,490,gold);tone(300,32,1.05,.12,'triangle');
 if(phase===3&&runType!==2){message('THE LAST SUN FALLS',gold,2);return}
 message(phase===1?'SUN I   /   +1 ORBITAL MOON':phase===2?'SUN II   /   +1 PLASMA CANNON':'Sun consumed · +5 cores',gold,2.4);
 for(let i=0;i<12;i++)spawnFood(e.x+rand(-130,130),e.y+rand(-130,130),0)
  }else{
  kills++;
+ // Keep the defeated hull visible until its debris crosses the horizon.
+ spawnFood(e.x,e.y,0);
+ const hull=food[food.length-1];
+ Object.assign(hull,{r:e.r,wreck:true,fall:0,angle:atan2(e.y-p.y,e.x-p.x),
+  orbit:dist(e),tail:[],duration:.68});
  if(e.kind==='carrier'&&enemies.length<14){
   for(const side of [-1,1]){
    const a=(e.a||0)+side*1.35;
@@ -209,7 +263,7 @@ for(let i=0;i<12;i++)spawnFood(e.x+rand(-130,130),e.y+rand(-130,130),0)
  }
  if(e.kind==='lancer'&&e.rammed){p.cd=min(p.cd,.4);wave(e.x,e.y,120,gold)}
  const loot=e.kind==='drone'?1:e.kind==='warden'?6:3;
- for(let i=0;i<loot;i++)spawnFood(e.x+rand(-18,18),e.y+rand(-18,18),i===0&&random()<.13?2:0)}
+ for(let i=1;i<loot;i++)spawnFood(e.x+rand(-18,18),e.y+rand(-18,18),i===0&&random()<.13?2:0)}
 }
 function damage(){if(p.inv>0||p.dash>0||mode!=='play')return;p.hp--;p.inv=1.08;shake=6;combo=0;burst(p.x,p.y,pink,18);tone(190,42,.35,.08,'sawtooth');if(p.hp<=0)finish(false)}
 function dash(){
@@ -225,7 +279,16 @@ tone(440,44,.24,.1,'triangle');wave(p.x,p.y,85,mint);shake=3
 const dist=e=>hypot(e.x-p.x,e.y-p.y);
 function nearby(r){return enemies.filter(e=>e.hp>0&&dist(e)<r).sort((a,b)=>dist(a)-dist(b))}
 function moon(j){let a=age*2.9+j*TAU/p.skills[0],r=66+p.r;return [p.x+cos(a)*r,p.y+sin(a)*r]}
+function pullRadius(){
+ return 111+24*perk(1)+(runRule===3?54:0)+48*p.skills[2]+(p.r-15)*1.6
+}
 function eat(f){
+ p.feed+=f.type===1?6:1;
+ if(f.type===1){
+  const radius=80+36*perk(3);
+  wave(p.x,p.y,radius,gold);
+  if(perk(3))for(const e of nearby(radius))hurt(e,2)
+ }
 p.heat=min(1,p.heat+(f.type===1?.36:.105));
 let n=f.type===1?3:1;if(!boss||p.xp<floor(p.need*.18))p.xp+=n;p.bites++;comboTime=1.35;combo++;peak=max(combo,peak);p.energy=min(24,p.energy+1);p.mass+=n*10*min(5,1+floor(combo/8));
 if(f.type===2)p.hp=min(p.max,p.hp+1);
@@ -268,18 +331,36 @@ function flight(dt){
  p.heat*=Math.exp(-dt*3.1);
  p.spin+=(1.85+speed*.002+p.heat*2.3+surge*.012/dt)*dt;
  p.wake.push({x:p.x,y:p.y,boost:surge>0});if(p.wake.length>53)p.wake.shift();
- let target=max(.64,1-(p.lvl-1)*.031)-min(.1,speed*.00028);
+ let target=max(.87,1-(p.lvl-1)*.012)-min(.05,speed*.00014);
  zoom+=(target-zoom)*(1-Math.exp(-dt*3.3))
+}
+function spawnSystem(x,y){
+ spawnFood(x,y,1);
+ const planet=food[food.length-1],count=2+phase%3;
+ for(let j=0;j<count;j++){
+  spawnFood(x,y,0);
+  const a=planet.seed+j*TAU/count,r=planet.r+19+j*4;
+  Object.assign(food[food.length-1],{parent:planet,a,radius:r,x:x+r*cos(a),y:y+r*sin(a)})
+ }
 }
 function gravityStep(dt,pull){
  for(const f of food){
   let dx=p.x-f.x,dy=p.y-f.y,d=hypot(dx,dy)||.01;
+  if(f.parent){
+   const host=f.parent;
+   if(host.fall===undefined&&!host.dead&&d>pull*1.1&&dist(host)<R*1.32/zoom){
+    f.a+=dt*1.45;f.x=host.x+cos(f.a)*f.radius;f.y=host.y+sin(f.a)*f.radius;
+    f.vx=host.vx-sin(f.a)*f.radius*1.45;f.vy=host.vy+cos(f.a)*f.radius*1.45;
+    continue
+   }
+   f.parent=null
+  }
   // Once bound, fall in the moving frame of the hole. Keep the last
   // twelve positions for a curved tidal stream, even through a dash.
-  if(f.fall!==undefined || d<2.95*p.r+f.r){
+  if(f.fall!==undefined || d<max(2.95*p.r,pull*.54)+f.r){
    if(f.fall===undefined){
     f.fall=0;f.angle=atan2(-dy,-dx);f.orbit=d;f.tail=[];
-    f.duration=(f.type===1?.71:.55)*clamp(d/(p.r*3),.2,1.1)
+    f.duration=(f.type===1?.92:.58)*clamp(d/(p.r*3),.2,1.1)
    }
    f.fall=min(1,f.fall+dt/f.duration);
    let q=f.fall,theta=f.angle+3.1*q+3.7*q*q;
@@ -328,11 +409,18 @@ return
 age+=dt;p.flash=max(0,p.flash-dt);updateRift(dt);notice-=dt;shake=max(0,shake-29*dt);if(notice<=0)$('toast').style.opacity=0;
 if((comboTime-=dt)<=0)combo=0;
 p.inv-=dt;p.cd-=dt;flight(dt);updateMines(dt);
-let pull=108+24*perk(1)+(runRule===3?54:0)+48*p.skills[2]+p.lvl*3;
+// Smooth, monotonic growth. Bound the hitbox even in Endless.
+const goal=15+41*p.feed/(175+p.feed);
+p.r+=(goal-p.r)*(1-Math.exp(-dt*6));
+if(p.echo>0&&(p.echo-=dt)<=0){
+ wave(p.x,p.y,370,ice);
+ for(const e of nearby(370))hurt(e,2*perk(4))
+}
+let pull=pullRadius();
 gravityStep(dt,pull);
 food=food.filter(f=>!f.dead&&dist(f)<R*1.32/zoom);
 while(food.length<min(180,74+floor(R/22)))spawnFood();
-if((bonus-=dt)<0){bonus=2.2;let [a,b]=edge(rand(145,300));spawnFood(a,b,1)}
+if((bonus-=dt)<0){bonus=3.6;let [a,b]=edge(rand(180,330));spawnSystem(a,b)}
 if((enemyTime-=dt)<=0){if(enemies.length<min(12,5+phase*2))spawnEnemy();enemyTime=boss?5.4:max(1.5,3.65-p.lvl*.17)+(spawnCount%6===0?2.2:0)}
 if(p.skills[1]&&(p.arc-=dt)<=0){let a=p.x,b=p.y;for(let e of nearby(290).slice(0,p.skills[1]+1+(p.skills[0]?1:0))){lasers.push({x:a,y:b,X:e.x,Y:e.y,life:.16});a=e.x;b=e.y;hurt(e,1+.5*p.skills[1]);p.arc=1.33}}
 if(p.skills[5]&&(p.gun-=dt)<=0){let e=nearby(520)[0];if(e){shots.push({x:p.x,y:p.y,target:e,r:5,life:1.4});p.gun=.62/(1+.33*p.skills[5])}}
@@ -369,16 +457,23 @@ else{bendShot(f,dt);f.x+=f.vx*dt;f.y+=f.vy*dt;if(moons.some(([u,v])=>hypot(u-f.x
 shots=shots.filter(f=>f.life>0);lasers=lasers.filter(f=>(f.life-=dt)>0);
 for(let f of fx){f.life-=dt;if(!f.wave){f.x+=f.vx*dt;f.y+=f.vy*dt}}
 fx=fx.filter(f=>f.life>0).slice(-450);
-if(!collapse&&!boss&&p.xp>=p.need&&mode==='play'){p.xp-=p.need;p.lvl++;p.need=evolutionCost(p.lvl);p.r=min(56,p.r+2.4);addCore(1);choose()}
+if(!collapse&&!boss&&p.xp>=p.need&&mode==='play'){p.xp-=p.need;p.lvl++;p.need=evolutionCost(p.lvl);addCore(1);choose()}
 if(boss)p.xp=min(floor(p.need*.18),p.xp)
 }
 function render(){
  c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,W,H);
  // Heat accelerates the plasma. Only growth and a sun collapse resize the horizon.
  const horizon=p.r*1.41*(collapse?1+sin(collapse.q*Math.PI)*1.25:1);
- let project=space.game(W,H,U*zoom,clock,p,{horizon,food,enemies,boss,shots,fx,lasers,phase:phase%3,collapse,moon,age,shake,rift,reach:perk(1)+(runRule===3?2.25:0)});
+ let project=space.game(W,H,U*zoom,clock,p,{horizon,food,enemies,boss,shots,fx,lasers,phase:phase%3,collapse,moon,age,shake,rift,pull:pullRadius()});
  warningArt(project);
- let [ox,oy]=project(0,0);if(combo>=8){c.fillStyle=gold;c.textAlign='center';c.font='900 14px monospace';c.fillText('×'+min(5,1+floor(combo/8))+'  /  '+combo,W/2+ox,H/2+oy-(p.r+36)*U*zoom)}
+ let [ox,oy]=project(0,0);
+ const beat=typeof soundtrack==='undefined'?0:soundtrack.react();
+ if(beat&&combo>=4&&!collapse){
+  c.save();c.globalAlpha=.38*beat;
+  ring(W/2+ox,H/2+oy,(horizon*1.65+14*(1-beat))*U*zoom,[mint,violet,gold][phase%3],2);
+  c.restore()
+ }
+ if(combo>=8){c.fillStyle=gold;c.textAlign='center';c.font='900 14px monospace';c.fillText('×'+min(5,1+floor(combo/8))+'  /  '+combo,W/2+ox,H/2+oy-(p.r+36)*U*zoom)}
  for(let e of enemies){
   let [x,y]=project(e.x-p.x,e.y-p.y),n=max(abs(x)/(W*.46),abs(y)/(H*.42));
   if(n>1){c.save();c.translate(W/2+x/n,H/2+y/n);c.rotate(atan2(y,x));path([9,0,-6,6,-3,0,-6,-6],e===boss?gold:roster[e.kind][2]);c.restore()}
@@ -577,7 +672,7 @@ background(cx,cy,horizon*unit,p.x,p.y);
 if(phase>0){glow(W*.22,H*.63,W*.8,phase===1?'#7b28dd':'#b72141',.28);glow(W*.89,H*.15,W*.55,phase===1?'#2052db':'#cc6722',.24)}
 c.save();c.translate(cx,cy);c.scale(unit,unit);
 for(let j=0;j<62;j++){
- let q=(j*.618+clock*.17)%1,a=j*17+p.spin*.54+q*q*4.9,d=p.r*1.46+(1-q)*106;
+ let q=(j*.618+clock*.17)%1,a=j*17+p.spin*.54+q*q*4.9,d=p.r*1.46+(1-q)*pullRadius()*.87;
  disk(cos(a)*d,sin(a)*d*.82,1+q,j%3?'#accaffac':'#ffb156bb')
 }
 c.translate(-p.x,-p.y);
@@ -596,7 +691,8 @@ if(f.fall){
  c.save();c.translate(f.x,f.y);c.rotate(f.fall*6);c.scale(scale,scale*(1+.8*f.fall));c.translate(-f.x,-f.y)
 }
 if(!f.fall&&hypot(f.vx,f.vy)>82)line(f.x,f.y,f.x-f.vx*.085,f.y-f.vy*.085,"#92eeff66",3);
-if(f.type===1)planet(f.x,f.y,f.r,f.id,-.44);
+if(f.wreck){glow(f.x,f.y,f.r*2,pink,.65);path([f.x-f.r,f.y+f.r*.6,f.x,f.y-f.r,f.x+f.r,f.y+f.r*.6,f.x,f.y],pink)}
+else if(f.type===1)planet(f.x,f.y,f.r,f.id,-.44);
 else if(f.type===2){glow(f.x,f.y,28,pink);line(f.x-7,f.y,f.x+7,f.y,'white',4);line(f.x,f.y-7,f.x,f.y+7,'white',4)}
 else{let r=f.r*(1+.1*sin(age*3+f.seed));glow(f.x,f.y,r*3.4,ice,.38);c.save();c.translate(f.x,f.y);c.rotate(f.seed+age*.64);path([0,-r*1.35,r,0,0,r*1.35,-r,0],ice);path([0,-r*1.35,0,r*1.35,-r,0],'#ecffff');c.restore()}
 if(f.fall)c.restore();

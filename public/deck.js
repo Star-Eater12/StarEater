@@ -93,6 +93,9 @@ function updateRift(dt){
  else rift.hold=max(0,rift.hold-dt*.24);
  if(rift.hold>=1.15){
   wave(rift.x,rift.y,170,gold);burst(rift.x,rift.y,gold,32);tone(300,1060,.4);
+  if(perk(5))for(const e of nearby(580).slice(0,perk(5))){
+   lasers.push({x:rift.x,y:rift.y,X:e.x,Y:e.y,life:.25});hurt(e,6)
+  }
   meta.rifts++;runRifts++;p.hp=min(p.max,p.hp+1);p.energy=min(24,p.energy+12);addCore(1);
   message(meta.rifts===3?'Hive Mind unlocked':'Rift sealed · +1 core',gold);
   rift=null;riftTimer=24
@@ -100,6 +103,7 @@ function updateRift(dt){
 }
 function pulse(){
  if(mode!=='play'||collapse||p.energy<24)return;
+ if(perk(4))p.echo=.52;
  p.energy=0;p.flash=.48;p.inv=max(p.inv,.8);tone(420,26,.55,.13,'triangle');
  mines=mines.filter(f=>dist(f)>370);wave(p.x,p.y,370,gold);burst(p.x,p.y,gold,45,430);shots=shots.filter(f=>f.target||dist(f)>370);
  for(let e of nearby(370))hurt(e,10+phase*2)
