@@ -7,7 +7,7 @@ const noop = () => {};
 const graphics = new Proxy({}, { get: (_, k) => k === 'createRadialGradient' ? () => graphics : noop });
 const elements = new Map();
 function element(id) {
-  if (!elements.has(id)) elements.set(id, {style: {}, addEventListener: noop, getContext: () => graphics});
+  if (!elements.has(id)) elements.set(id, {style: {setProperty: noop}, addEventListener: noop, getContext: () => graphics});
   return elements.get(id);
 }
 const saves = new Map();
@@ -19,6 +19,7 @@ const context = vm.createContext({
   localStorage: {getItem: k => saves.get(k), setItem: (k,v) => saves.set(k,v)},
   requestAnimationFrame: noop
 });
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/deck.js'), 'utf8'), context);
 const js = fs.readFileSync(path.join(__dirname, '../public/game.js'), 'utf8');
 vm.runInContext(js, context);
 vm.runInContext(`
@@ -53,5 +54,32 @@ vm.runInContext(`
   assert.equal(JSON.parse(localStorage.getItem(key)).perks[0], 1);
   start();
   assert.equal(p.max, 6);
+  assert.equal(unlocked(3), true);
+  p.energy=24;
+  shots=[{x:0,y:0}];
+  pulse();
+  assert.equal(p.energy,0);
+  assert.equal(shots.length,0);
+  for(let i=0;i<3;i++){rift={x:p.x,y:p.y,life:5,hold:1.14};updateRift(.02)}
+  assert.equal(unlocked(2),true);
+  runType=1;start();
+  assert.equal(p.max,5);
+  p.lvl=6;options=[0,1,2];mode='choose';
+  mutate(0);
+  assert.equal(earned,4);
+  start();p.lvl=6;mode='choose';mutate(0);
+  assert.equal(earned,0);
+  runType=2;start();
+  for(let i=0;i<5;i++){
+    wake();
+    assert.ok(Number.isFinite(boss.hp));
+    hurt(boss,boss.hp);
+    for(let n=0;n<81;n++)step(.016);
+    assert.equal(mode,'play');
+  }
+  assert.equal(phase,5);
+  finish(false);assert.equal(meta.endless,p.mass);
+  home();vault();guide();logbook();
+
 `, context);
 console.log('Star Eater smoke test passed.');

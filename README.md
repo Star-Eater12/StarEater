@@ -1,44 +1,25 @@
-# Star Eater 3D
+# Star Eater · Eclipse
 
-Pilot a black hole through three solar systems. Collect blue matter and planets, ram hostile ships, and choose a mutation every time you level up. Defeat the suns at levels 4, 8 and 12 to finish a run.
+A WebGL 2 gravity roguelite. Open `public/index.html` to play offline. The feedback service needs HTTPS and the Vercel function. Progress, unlocks and records are saved locally per browser origin. Sign-in is only for feedback.
 
-The game renders perspective 3D graphics with WebGL 2. Steering stays on a single orbital plane. The first sun grants a defensive moon and the second adds a plasma cannon. Both bonuses last for the current run.
+## Flight controls
 
-## Play locally
+- WASD, arrows or drag to move. Dash with Space, Shift, right-click or the dash control. Release steering to auto-aim.
+- Collect 24 objects to charge a burst. Press E to hit nearby enemies and clear incoming fire.
+- Hold a gold rift for 1.15 seconds to gain a core, recover health and charge your burst.
+- Choose a mutation with 1–3. Press Escape or P to pause.
 
-Use a browser with WebGL 2 and hardware acceleration enabled.
+Expedition ends after three suns. Endless continues with stronger bosses. The daily trial rotates modifiers at midnight UTC with a standardized starting build. It awards four cores the first time you reach level six that day on this browser. The flight log lists unlocks.
 
-Open `public/index.html` in a browser, or run this command from the project root and visit [localhost:8000](http://localhost:8000).
+## Deploy
 
-```sh
-python3 -m http.server 8000 --directory public
-```
+Use the repository root in Vercel. The game is served from `public` and the API from `api/suggestions.js`. Vercel installs the dependency in package.json. Run `npm test` with Node.js 22+ for simulated gameplay and mocked submission checks.
 
-On Windows, use `py -m http.server 8000 --directory public`.
+## Enable feedback
 
-| Action | Controls |
-| --- | --- |
-| Move | WASD, arrow keys or drag |
-| Dash | Space, Shift, right-click or the DASH button |
-| Choose a mutation | 1, 2, 3 or tap a card |
-| Pause | P, Escape or the pause button |
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a Web application client. Add the exact origins of the deployed app, including `https://stareater.vercel.app` and `https://stareater-git-star-eater-3d-star-eater.vercel.app` when testing that preview. Audience settings must allow your players. The game uses a JavaScript callback and needs no Google client secret.
+2. Create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) limited to Star-Eater12/StarEater with Contents read and write. Set an expiration and rotate it before it expires. Never commit it.
+3. Set GOOGLE_CLIENT_ID and FEEDBACK_GITHUB_TOKEN in [Vercel](https://vercel.com/star-eater/stareater/settings/environment-variables) for production and only the trusted preview branch. Keep the token sensitive. Redeploy after changes.
+4. Sign in through Send an idea. Only publish content you want permanently public. Verify an intended submission in [suggestions.txt](https://github.com/Star-Eater12/StarEater/blob/player-feedback/suggestions.txt). This archive branch is separate from application branches and should never be merged into them.
 
-Dash through a sun to damage it. Between attacks, move away from its core. Cores earned during a run buy permanent upgrades in the forge. Saves use browser local storage and stay on the origin where you played. A new hostname starts with a separate save.
-
-## Deploy from GitHub
-
-1. Create an empty GitHub repository. Upload the extracted project contents so that `public/` and `vercel.json` are at the repository root.
-2. Open [Vercel New Project](https://vercel.com/new) and import the repository.
-3. Keep the root directory at `./` and select **Other** if asked for a framework. Click **Deploy**.
-
-The configuration uses `public` as the output directory and skips the build. There are no packages, API keys, environment variables or backend services to configure.
-
-## Development
-
-- `public/index.html` contains the game canvas and interface.
-- `public/style.css` styles the menus and HUD.
-- `public/game.js` contains the simulation, controls, sound effects and save system.
-- `public/space.js` draws the scene with instanced 3D meshes, procedural shaders and a perspective camera.
-- `tests/smoke.cjs` exercises the game logic using a simulated browser environment.
-
-Run `node tests/smoke.cjs` with Node.js 18 or newer. The test checks startup, progression, boss fights and saved upgrades. It does not test browser rendering.
+No Google profile fields are written to the file. The function checks the Google ID token, validates the post and retries conflicting file updates. It keeps a one-minute per-account cooldown in each warm function instance. For higher traffic, add a shared rate limit. At 940 KB, rotate the archive manually before accepting more posts. Without configuration the form stays offline and gameplay works.

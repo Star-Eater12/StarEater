@@ -63,10 +63,16 @@ function createSpace(canvas){
   float veil=fb(a+vec2(fb(a*1.7),fb(a+4.)));
   float band=exp(-2.6*abs(p.y-p.x*.35-.36+veil*.9));
   float f=pow(veil,2.5)*band;
-  vec3 col=vec3(.009,.014,.052)+1.2*f*mix(vec3(.13,.25,.58),tint.rgb,smoothstep(.33,.68,noise(a+7.)));
+  vec3 col=vec3(.009,.014,.052)+1.52*f*mix(vec3(.13,.25,.58),tint.rgb,smoothstep(.33,.68,noise(a+7.)));
   col+=pow(max(0.,veil-.45),2.)*band*vec3(1.,.51,.64);
   col+=stars(p*77.,.89)*vec3(.53,.73,1.)+stars(p*29.,.979)*vec3(1.,.86,.72);
-  return col;
+  vec2 b=p*2.7+vec2(.34,2.1);
+  float nebula=fb(b+veil*2.4);
+  float ridge=exp(-9.*abs(nebula-.49+p.y*.27-p.x*.08));
+  float mist=pow(noise(b*1.6+veil*2.),2.);
+  col+=ridge*mist*(tint.rgb*.28+vec3(.015,.052,.09));
+  col+=vec3(.1,.34,.45)*pow(nebula,5.)*band;
+  return col*(1.-smoothstep(.48,1.58,length(uv))*.56);
  }
  vec4 singularity(vec2 q){
   float t=frame.x;
@@ -78,7 +84,7 @@ function createSpace(canvas){
   float u=length(vec2(x,y*4.6));
   float arc=length(vec2(x,y*(y>0.?1.08:1.55)));
   float lens=abs(arc-1.28);
-  float caustic=exp(-lens*10.)*smoothstep(.06,.68,abs(y))*1.16;
+  float caustic=exp(-lens*12.)*smoothstep(.06,.68,abs(y))*1.16;
   float b=atan(y*4.6,x);
   float streak=fb(vec2(u*19.,sin(b+t*1.75+u*2.)*2.+t*.55));
   float dust=fb(vec2(u*6.,cos(b+t*1.1+u*2.)*3.-t));
@@ -86,13 +92,15 @@ function createSpace(canvas){
   disc*=smoothstep(-.36,-.055,y)+smoothstep(.88,1.06,r)*(1.-smoothstep(-.36,-.055,y));
   disc*=1.-.24*cos(b);
   float rim=abs(r-1.);
-  float phot=exp(-rim*58.)*2.15+.34*exp(-rim*8.);
+  float phot=exp(-rim*74.)*2.15+.34*exp(-rim*8.);
   float haze=.48*exp(-abs(y)*3.-abs(x)*.63)+.25*exp(-abs(r-1.)*2.4);
-  float energy=disc+caustic*(.53+.8*noise(vec2(a*16.+t,arc*42.)))+phot;
+  float energy=.92*disc+caustic*(.53+.8*noise(vec2(a*16.+t,arc*42.)))+phot;
   float black=1.-smoothstep(.975,1.006,r);
   vec3 col=tint.rgb*(energy+haze)+vec3(1.,.83,.52)*pow(energy,3.)*.28;
   col=mix(col,vec3(.001,.002,.009),black*(1.-smoothstep(-.29,-.045,y)*smoothstep(.97,1.24,u)));
   col+=vec3(1.,.86,.62)*exp(-rim*95.);
+  col+=vec3(.29,.12,.58)*exp(-rim*4.)*step(1.,r);
+  col+=vec3(.24,.56,.92)*pow(max(0.,sin(a*23.+r*44.-t*5.)),8.)*.28*caustic;
   float opacity=max(black,max(smoothstep(.01,.5,energy),haze));
   return vec4(col,opacity)*(1.-smoothstep(3.38,3.74,r));
  }
@@ -111,11 +119,13 @@ function createSpace(canvas){
     vec2 k=p.xy*3.6+vec2(p.z*2.,p.z)+seed*7.;
     float cloud=fb(k*1.7+fb(k));
     float bands=fb(vec2(p.x*3.+p.z,p.y*16.+cloud*4.));
+    float storms=fb(k*5.3+cloud*3.);
     float f=seed<.5?cloud:bands;
     vec3 surface=mix(base*.28,base*1.32,smoothstep(.19,.77,f));
     if(seed<.5)surface=mix(surface,vec3(.22,.82,.6),smoothstep(.53,.565,cloud));
     surface=mix(surface,vec3(.96,.92,.89),smoothstep(.58,.8,bands)*.83);
-    col=surface*(.052+1.12*diff)+base*edge*.68+vec3(.22,.48,.96)*edge*.52;
+    surface=mix(surface,vec3(.92,.97,1.),smoothstep(.56,.8,storms)*.49);
+    col=surface*(.045+1.08*diff)+base*edge*.95+vec3(.22,.48,.96)*edge*.52;
     col+=pow(max(0.,dot(normalize(l+v),n)),30.)*.19;
   }else if(kind==2.){
     float t=frame.x;
@@ -204,7 +214,7 @@ function createSpace(canvas){
  function planet(x,y,z,r,id,a,tilt){
   sphere(x,y,z,r,1,colors[id],0,a,tilt,1,1,1,id);
   if(id===2)rings(x,y,z,r,3,0xe3bbff,.38-cameraTilt,0,tilt);
-  glow(x,y,z,r*1.76,colors[id],.68)
+  glow(x,y,z,r*1.96,colors[id],.59)
  }
  function singularity(x,y,z,r,phase,t){
   // The event horizon occludes rear debris. The luminous lens is composited in front.
@@ -250,13 +260,31 @@ function createSpace(canvas){
   let rad=Math.min(w,h)/unit,span=w/unit*2.7;
   const wrap=(x,b)=>((x%b)+b)%b-b*.5;
   let giant=wrap(w/unit*2.22-p.x*.13,span);
-  planet(giant,-rad*.87,-rad*.25,rad*.48,(phase+1)%4,t*.07,-.24);
+  planet(giant,-rad*1.03,-rad*.25,rad*.45,(phase+1)%4,t*.07,-.24);
   for(let i=0;i<143;i++){
    let a=i*287.937;
    let x=wrap(44*i+sin(i)*428-p.x*.35,span),z=wrap(i*73+cos(i)*60-p.y*.35,h/unit*2.9);
    stone(x,-220-190*sin(a)**2,z,5+15*(.5+.5*cos(a))**4,4,0x42466b,a+t*.13,a,a*.43,1.3,1,.84)
   }
   let px=p.x-sx,pz=p.y-sz;
+  if(objects.rift){
+   let x=objects.rift.x-px,z=objects.rift.y-pz;
+   for(let j=0;j<74;j++){
+    let a=j*tau/74+t*.76,bright=j/74<objects.rift.hold/1.15;
+    let u=x+cos(a)*67,v=z+sin(a)*67;
+    glow(u,1,v,bright?24:11,0xffb534,bright?1.3:.88);
+    if(j%6===0)gem(u,5+sin(a*3+t)*6,v,5,5,0xffbf55,t,a,0)
+   }
+   gem(x,20+6*sin(4*t),z,17,5,0xffad27,.22,t*2,.24,1,1,1,.15);
+   glow(x,15,z,86,0xff9222,.68)
+  }
+  if(p.flash>0){
+   let q=1-p.flash/.48;
+   for(let j=0;j<135;j++){
+    let a=j*tau/135,r=370*q;
+    glow(cos(a)*r,0,sin(a)*r,42,0xffb047,1-q)
+   }
+  }
   for(let f of food){
    let x=f.x-px,z=f.y-pz,r=f.r,a=f.seed+t*.79,y=sin(a)*6;
    if(Math.abs(x)>w/unit*1.1||Math.abs(z)>h/unit*1.45)continue;
@@ -287,6 +315,12 @@ function createSpace(canvas){
     }
    }continue}
    let bank=.36*sin(t*4+e.turn);
+   if(e.kind==='gunner'){
+    for(let i=0;i<3;i++){
+     let b=a+i*tau/3+t*1.85;
+     ship(x+cos(b)*22,sin(t)*5,z+sin(b)*22,8,4,0xffb777,.7,b+1.5)
+    }
+   }
    ship(x,0,z,r,4,e.flash>0?0xffffff:0xd91951,bank,a);
    ship(x,4,z,r*.67,5,0xff8979,bank,a,0,1,1,.37,.11);
    sphere(x,6,z,r*.27,4,0x311445,0,a,0,1.78,.74,1);
@@ -315,7 +349,7 @@ function createSpace(canvas){
   if(collapse){
    let {x,y,q,r}=collapse,l=Math.hypot(x-p.x,y-p.y),a=Math.atan2(y-p.y,x-p.x);
    for(let i=0;i<58;i++){let v=Math.max(0,q-i*.005),b=a+7*v*v,d=(1-v)*(l+75*v);glow(cos(b)*d,0,sin(b)*d,r*(1-v),0xff8a30,.65)}
-   let b=a+7*q*q;sun(cos(b)*(1-q)*(l+75*q),sin(b)*(1-q)*(l+75*q),r*(1-q),phase-1)
+   let b=a+7*q*q;sun(cos(b)*(1-q)*(l+75*q),sin(b)*(1-q)*(l+75*q),r*(1-q),(phase+2)%3)
   }
   let pull=108+24*objects.reach+48*p.skills[2]+p.lvl*3;
   for(let j=0;j<68;j++){

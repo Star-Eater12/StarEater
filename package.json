@@ -1,0 +1,6 @@
+{
+  "name": "star-eater-eclipse",
+  "private": true,
+  "scripts": { "test": "node tests/smoke.cjs && node tests/feedback.cjs" },
+  "dependencies": { "google-auth-library": "^10.0.0" }
+}
