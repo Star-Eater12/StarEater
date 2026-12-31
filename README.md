@@ -13,7 +13,7 @@ Expedition ends after three suns. Endless continues with stronger bosses. The da
 
 ## Eclipse update
 
-Music starts after interaction. Adjust the music level and sound effects independently under Audio. Perihelion is an original adaptive 108 BPM march scheduled with Web Audio. Combos of four, three enemies or a full Burst add strings and percussion. Suns bring in layered horns, and two remaining hearts trigger a double drum beat. Burst damage and defense resolve instantly. The shockwave and orchestral accent share the next sixteenth note. With music off, the effects play immediately. Audio preferences and previous unlocks share the existing local save. Fonts are served locally with their licenses.
+Music starts after interaction. Adjust the music level and sound effects independently under Audio. The soundtrack is Beyond the Horizon, an original orchestral theme. Blasts, shockwaves and combat sounds respond immediately, independently of music playback. Audio preferences and previous unlocks share the existing local save. Fonts are served locally with their licenses.
 
 | Threat | Counter |
 | --- | --- |

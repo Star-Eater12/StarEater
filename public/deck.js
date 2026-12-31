@@ -100,13 +100,8 @@ function updateRift(dt){
 }
 function pulse(){
  if(mode!=='play'||collapse||p.energy<24)return;
- p.energy=0;p.inv=max(p.inv,.8);
- const {x,y}=p;
- onBeat(true,()=>{
-  p.flash=.48;wave(x,y,370,gold);sparks(x,y,gold,45,430);
-  tone(155,30,.4,.095,'triangle')
- });
- mines=mines.filter(f=>dist(f)>370);shots=shots.filter(f=>f.target||dist(f)>370);
+ p.energy=0;p.flash=.48;p.inv=max(p.inv,.8);tone(155,30,.4,.095,'triangle');
+ mines=mines.filter(f=>dist(f)>370);wave(p.x,p.y,370,gold);burst(p.x,p.y,gold,45,430);shots=shots.filter(f=>f.target||dist(f)>370);
  for(let e of nearby(370))hurt(e,10+phase*2)
 }
 function hudUpdate(){
