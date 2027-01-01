@@ -174,3 +174,12 @@ kbd{border:1px solid var(--line);border-radius:5px;padding:4px 8px;color:var(--c
 #filmError{position:absolute;bottom:12%;width:100%}
 
 #system #scoreMode{margin-top:12px;width:100%;font-size:11px;justify-content:center;color:var(--warm)}
+#cinema.native{background:transparent}
+#cinema.native:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 52%,#01051266),linear-gradient(transparent 72%,#0007)}
+#cinema.native #filmFrame{width:min(100vw,195dvh);height:100%;aspect-ratio:auto}
+#cinema.native .location{bottom:max(15%,85px)}
+#cinema.native #playFilm{box-shadow:0 6px 50px #010613}
+@media(orientation:portrait){
+ #cinema.native #endMark img{width:72%}
+ #cinema.native #silence{font-size:4.7vw}
+}

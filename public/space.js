@@ -29,6 +29,10 @@ function createSpace(canvas){
   vec3 o=camera(center.xyz);
   vec3 v=point*stretch.xyz*center.w;
   vec3 pos=o+((kind==0.||kind>=6.)?v:camera(spin(v)));
+  if((kind==1.||kind==2.)&&seed<0.){
+   float tide=paint.a*pow(max(0.,.5-.5*normalize(spin(point)).x),3.);
+   pos.xy+=center.w*tide*vec2(-1.6,.68);
+  }
   N=camera(spin(normal/stretch.xyz));
   V=vec3(0.,0.,view.z)-pos;
   float d=view.z-pos.z;
@@ -53,6 +57,7 @@ function createSpace(canvas){
  uniform vec4 frame;
  uniform vec4 view;
  uniform vec4 well; // projected center, horizon radius and accumulated spin
+ uniform sampler2D terra;
  out vec4 outColor;
  mat2 rotate2(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
  float hash(vec2 p){
@@ -163,6 +168,19 @@ function createSpace(canvas){
     surface=mix(surface,vec3(.92,.97,1.),smoothstep(.56,.8,storms)*.49);
     col=surface*(.045+1.08*diff)+base*edge*.95+vec3(.22,.48,.96)*edge*.52;
     col+=pow(max(0.,dot(normalize(l+v),n)),30.)*.19;
+    if(seed==-2.){
+     float night=smoothstep(14.,19.,frame.x);
+     vec2 st=p.xy*vec2(.489,-.489)+.5;
+     vec3 atlas=texture(terra,st).rgb;
+     vec3 world=mix(surface,atlas*1.34,smoothstep(.03,.24,p.z)*step(.001,length(atlas)));
+     float vapor=fb(p.xy*15.+p.z*4.+vec2(frame.x*.055,0.)+cloud*2.);
+     world=mix(world,vec3(.86,.95,1.),smoothstep(.59,.82,vapor)*.6);
+     float powerGrid=stars(st*149.,.57)*smoothstep(.46,.69,fb(st*34.))*smoothstep(-.1,.42,p.x);
+     float live=1.-smoothstep(18.,21.2,frame.x+cloud*1.9-p.x);
+     col=world*(1.-.84*night)+vec3(1.,.61,.21)*powerGrid*8.*live;
+     col+=vec3(.1,.49,1.)*(edge*1.6+.1*diff)+vec3(.44,.8,1.)*pow(1.-facing,8.);
+     col+=vec3(1.,.31,.07)*smoothstep(.64,.85,vapor)*tint.a*3.;
+    }
   }else if(kind==2.){
     float t=frame.x;
     vec2 q=vec2(p.x+p.z*.38,p.y+p.z*.51)*4.;
@@ -195,6 +213,12 @@ function createSpace(canvas){
   }else{
     col=base*(.58+.67*diff)+edge*.45+vec3(seed);
   }
+  if((kind==1.||kind==2.)&&seed<0.){
+   float split=fb(12.*p.xy+4.*p.z)+.23*fb(61.*p.yz)+n.x*.35;
+   float crack=split-(tint.a*1.52-.36);
+   if(crack<0.)discard;
+   col+=vec3(1.,.51,.14)*exp(-crack*29.)*2.;
+  }
   outColor=vec4(col,1.);
  }`;
  const prog=gl.createProgram();
@@ -206,6 +230,10 @@ function createSpace(canvas){
  compile(gl.VERTEX_SHADER,vertex);compile(gl.FRAGMENT_SHADER,fragment);gl.linkProgram(prog);
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
  gl.useProgram(prog);
+ // Supply a complete sampler even before the optional Earth map arrives.
+ const atlasTexture=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,atlasTexture);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
  const view=gl.getUniformLocation(prog,'view'),frame=gl.getUniformLocation(prog,'frame');
  const well=gl.getUniformLocation(prog,'well');
  let scaleY,aspect,distance;
@@ -526,5 +554,83 @@ function createSpace(canvas){
   flush();
   return (x,z)=>{x+=sx;z+=sz;let k=unit*dist/Math.max(1,dist-z*cos(tilt));return [x*k,z*sin(tilt)*k]}
  }
- return {title,game}
+ // One continuous move from the dying star to a wide system view. Then
+ // cut to low orbit and pull back until the horizon fills the frame.
+ let earthMap;
+ function prepareEnding(){
+  if(earthMap)return;
+  earthMap=new Image();
+  earthMap.onload=()=>{
+   gl.bindTexture(gl.TEXTURE_2D,atlasTexture);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,earthMap);
+   gl.generateMipmap(gl.TEXTURE_2D)
+  };
+  if(location.protocol!=='file:')earthMap.src='./earth.webp'
+ }
+ let hero;
+ function finale(t){
+  if(!hero){
+   const mesh=[];
+   for(let i=0;i<144;i++)for(let j=0;j<72;j++)for(let q of faces){
+    const u=polar((i+q%2)*tau/144,(j+(q>>1))*pi/72);
+    mesh.push(...u,...u)
+   }
+   hero=batch('closeup',mesh);
+   // Solid close-ups must occlude the blended disk and lens glow.
+   const surface=batches.pop();batches.splice(batches.findIndex(b=>b.transparent),0,surface)
+  }
+  const w=canvas.width,h=canvas.height,unit=Math.min(w/1600,h/900);
+  const ease=(a,b)=>{let u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u)};
+  const home=t>=13,wide=ease(6,11),reveal=ease(15,21),end=ease(22,26.8);
+  const pull=home?ease(19.2,24.1):ease(1,6.8);
+  const x=home?(-1540+1220*reveal)*(1-end):(-410+280*pull)*(1-wide);
+  const y=home?(146-201*reveal)*(1-end):-36+60*wide;
+  const r=home? (96+97*reveal+66*end+1200*end**12):168+64*pull-179*wide;
+  camera(w,h,unit,t,home?1900+t*60:t*46,home?-900+t*18:0,0,home?0:2);
+  singularity(x,y,0,r,2,t,t*.86+pull*2.7);
+  const bx=home?85+331*reveal-428*pull:480-370*pull;
+  const by=home?-200+266*reveal-106*pull:65-110*pull;
+  const size=home?645-496*reveal:286-11*t;
+  const radius=size*(1-pull**2);
+  if(pull<1){
+   hero(bx,by,1,radius,home?1:2,home?0x268fea:0xff892b,0,home?(t-16)*.046:t*.24,0,1+pull*.19,1-pull*.27,1,home?-2:-1,pull);
+   glow(bx,by,2,radius*(home?1.64:3),home?0x2d98ff:0xff8a30,home?.61:1.55)
+  }
+  // Differential orbital speeds carry the ejecta along tightly wound streams.
+  const flow=home?ease(18.9,22)*(1-ease(24,25.9)):ease(.2,3)*(1-ease(6.6,8.5));
+  if(flow>0)for(let i=0;i<1250;i++){
+   const k=i*.618034%1,q=(k+t*(.24+.04*sin(i)))%1;
+   const lane=sin(i*71.7),d=1-q,s=sin(i*3.1+t);
+   const dx=bx-x-radius*(.68-1.42*pull),dy=by-y;
+   const a=Math.atan2(dy,dx)*d-q*q*(5.45+.32*lane)+.09*lane+.035*s;
+   const distance=Math.max(1.04*r,Math.hypot(dx,dy))*d*d+r*(1-d*d)*(.98+.46*d)+lane*(.096*r+.14*radius*d);
+   const u=x+distance*cos(a);
+   const v=y+distance*sin(a)+radius*d*d*lane*.28;
+   const fade=Math.min(1,Math.max(0,(Math.hypot(u-x,v-y)/r-1)*7));
+   const z=8+q*29+s*6,b=flow*Math.min(1,d*6,q*12)*fade;
+   const col=q>.57?0xff994a:home?(i%4?0x58dfff:0xe6fcff):0xffc15a;
+   if(i%5===0)gem(u,v,z,2.7*b,5,col,t,i,a,.7,1.8,.78,.28);
+   glow(u,v,z,5+11*(i%9)/9,col,b*.81)
+  }
+  // Foreground debris crosses the camera independently of the star field.
+  for(let i=0;i<154;i++){
+   const a=i*9.41+t*(.035+i%4*.011),d=1.99+2.6*(i*.719%1);
+   const z=sin(a)*r*.77;
+   const u=x+r*cos(a)*d,v=y+.27*(u-x)+z*1.35+sin(i*48)*r*.53;
+   if(z>0&&Math.hypot(u-x,v-y)<r*1.15)continue;
+   if(r<400)stone(u,v,z,r*(.006+.045*(i%11/11)**4),4,0x737893,t*.3+i,a,i,1.4,1,.76)
+  }
+  if(!home&&wide>0){
+   for(let i=0;i<8;i++){
+    const a=i*2.407+t*.037,d=(227+i*74)/Math.max(.08,wide);
+    planet(d*cos(a),d*(sin(a)*.5+cos(a)*.19),-78,([17,28,32,21,81,69,34,32][i])*wide,[1,5,0,1,3,2,4,0][i],t*.17,i*.39,i*.11)
+   }
+  }
+  if(home&&t<21){
+   const m=ease(13,20.8);
+   sphere(920-2130*m,270-380*m,360,87-63*m,4,0x99a6b8,.3,t*.12,.3)
+  }
+  flush()
+ }
+ return {title,game,finale,prepareEnding}
 }

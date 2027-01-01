@@ -55,4 +55,4 @@ With the optional sector mix on HTTPS with Web Audio, Helios uses Orbital Drift 
 
 At level 12, dash through The Last Sun. Below half health, look for the two gaps in its volleys. They rotate 60 degrees each time. Expedition victory is saved before the 36-second cinematic starts. Skip or press Escape to go to results. Endless continues without the film.
 
-[Preview the ending (spoilers)](https://stareater.vercel.app/#last-sun) without awarding a win. The video loads on demand, with captions driven by playback time and music controlled by the game mixer. Gameplay planets use individual seeds for surface detail and color.
+[Preview the ending (spoilers)](https://stareater.vercel.app/#last-sun) without awarding a win. The finale uses the gameplay WebGL renderer with a deterministic 36-second timeline. The Earth surface map comes from the original finale. Without WebGL 2 the game falls back to the previous video. Both paths use the same captions and music mixer. Gameplay planets use individual seeds for surface detail and color.

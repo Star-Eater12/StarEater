@@ -1,5 +1,5 @@
 'use strict';
-// The Last Sun uses a media clock, so dropped frames never advance its captions.
+// Drive the WebGL sequence and fallback from the same timeline controls.
 const lastSun=(()=>{
  const $=id=>document.getElementById(id);
  let active=null;
@@ -8,8 +8,24 @@ const lastSun=(()=>{
   ['lastTitle',.35,4.35],['systemTitle',9.15,12.95],['earthTitle',13.28,17.4],
   ['silence',26.95,30.5],['endMark',30.35,36]
  ];
+ function position(){
+  if(!active?.native)return film.currentTime;
+  return Math.min(36,active.offset+(active.playing?(performance.now()-active.start)/1000:0))
+ }
  function draw(){
-  const time=film.currentTime;
+  if(!active)return;
+  const time=position();
+  if(active.native){
+   if(time<27&&space.finale)space.finale(time);
+   const fade=clamp((time-26)/.85,0,1);
+   wrap.style.backgroundColor='rgba(0,0,0,'+fade+')';
+   if(time===36&&active.playing){
+    active.offset=36;active.playing=false;
+    $('toggleFilm').textContent='Play';
+    film.onended();
+    if(!active)return
+   }
+  }
   for(const [id,start,end] of labels){
    const el=$(id),q=clamp(Math.min((time-start)/.78,(end-time)/.7),0,1);
    el.style.opacity=q*q*(3-2*q)
@@ -23,6 +39,12 @@ const lastSun=(()=>{
   if(!active||document.hidden)return;
   const session=active;
   play.hidden=true;
+  if(active.native){
+   if(active.offset>=36)active.offset=0;
+   active.start=performance.now();active.playing=true;
+   $('toggleFilm').textContent='Pause';
+   soundtrack.film(true,active.offset);return
+  }
   film.play().catch(()=>{
    if(active===session&&!document.hidden)play.hidden=false
   })
@@ -30,14 +52,23 @@ const lastSun=(()=>{
  function exit(){
   if(!active)return;
   const done=active.done;
+  if(active.native){
+   c.clearRect?.(0,0,canvas.width,canvas.height);
+   $('overlay').hidden=false;wrap.style.backgroundColor='';
+   wrap.classList.remove('native');film.hidden=false
+  }
   active=null;film.pause();wrap.hidden=true;skip.hidden=true;
   $('sound').hidden=false;
   done()
  }
  function run(done,preview=false){
   if(active)return;
-  active={done,preview};
-  if(preview)film.poster='./last-sun.jpg';else film.removeAttribute('poster');
+  active={done,preview,native:!!space.finale,offset:0,playing:false};
+  if(active.native){
+   space.prepareEnding();film.hidden=true;
+   $('overlay').hidden=true;wrap.classList.add('native')
+  }
+  if(!active.native&&preview)film.poster='./last-sun.jpg';else film.removeAttribute('poster');
   wrap.hidden=false;$('sound').hidden=true;skip.hidden=false;
   skip.textContent=preview?'Back to game':'Skip';
   $('filmControls').hidden=!preview;
@@ -47,11 +78,15 @@ const lastSun=(()=>{
   play.textContent='Play finale';
   $('toggleFilm').textContent='Play';
   draw();
-  if(!film.getAttribute('src')||film.error){film.src='./last-sun.mp4';film.load()}
+  if(!active.native&&(!film.getAttribute('src')||film.error)){film.src='./last-sun.mp4';film.load()}
   if(!preview)resume()
  }
  function toggle(){
   if(!active)return;
+  if(active.native){
+   if(!active.playing)return resume();
+   active.offset=position();active.playing=false;film.onpause();return
+  }
   if(film.paused){
    if(film.ended)film.currentTime=0;
    resume()
@@ -82,6 +117,11 @@ const lastSun=(()=>{
    $('toggleFilm').textContent='Play';soundtrack.film(false)
   };
   $('seekFilm').oninput=e=>{
+   if(active?.native){
+    active.offset=+e.target.value;active.start=performance.now();
+    if(active.playing)soundtrack.film(true,active.offset);
+    draw();return
+   }
    film.currentTime=+e.target.value;
    if(!film.paused)soundtrack.film(true,film.currentTime);
    draw()
@@ -89,11 +129,12 @@ const lastSun=(()=>{
   play.onclick=$('toggleFilm').onclick=()=>{soundtrack.begin();toggle()};
   document.addEventListener('visibilitychange',()=>{
    if(!active)return;
-   if(document.hidden){active.resume=!film.paused;film.pause()}
+   if(document.hidden){active.resume=active.native?active.playing:!film.paused;if(active.resume)toggle()}
    else if(active.resume)resume()
   })
  }
  function preload(){
+  if(space.finale)return space.prepareEnding();
   if(!film.getAttribute('src')){film.preload='auto';film.src='./last-sun.mp4'}
  }
  return {init,run,draw,exit,toggle,preload}
