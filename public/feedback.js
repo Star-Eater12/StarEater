@@ -60,10 +60,10 @@ function feedback(){
   try{
    const response=await fetch('/api/suggestions',{cache:'no-store',signal:controller.signal});
    if(!response.ok)throw Error();
-   const {clientId}=await response.json();
+   const {clientId,archiveOffline}=await response.json();
    if(!active()||current!==attempt)return;
    if(!clientId){
-    say('Feedback is offline on this deployment.',true);
+    say(archiveOffline?'The feedback archive is unavailable. You can keep editing here and retry.':'Feedback is offline on this deployment.',true);
     if(location.hostname!=='stareater.vercel.app')$('official').hidden=false;
     return
    }

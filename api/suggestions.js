@@ -13,21 +13,55 @@ async function verify(credential, audience) {
   return ticket.getPayload();
 }
 
-async function append(line, token) {
+const issue=(stage,status)=>Object.assign(new Error(stage),{stage,status});
+function report(err){
+  const status=Number(err.status)||0;
+  console.warn('Feedback archive',err.stage||'connection',status);
+  if(status===401||status===403||status===404||status===422||err.stage==='maintenance')
+    return 'The feedback archive needs attention from the game owner. Your draft is still here.';
+  return 'The archive could not confirm the post. Your draft is still here. Retry in a moment.';
+}
+function auth(token) {
   const headers = {
     Authorization: 'Bearer ' + token,
     Accept: 'application/vnd.github+json',
     'User-Agent': 'StarEater-Feedback',
     'Content-Type': 'application/json'
   };
+  return headers;
+}
+async function readArchive(headers) {
+  const current=await fetch(file+'?ref='+branch,{
+    headers,cache:'no-store',signal:AbortSignal.timeout(5500)
+  });
+  if(!current.ok)throw issue('read',current.status);
+  const data=await current.json();
+  if(data.encoding!=='base64'||typeof data.content!=='string'||!data.sha||data.size>940000)
+    throw issue('maintenance',0);
+  return data;
+}
+// Cache only availability, never a file revision used for posting.
+let health,expires=0;
+async function readiness(token){
+  if(!health||Date.now()>expires){
+    expires=Date.now()+60000;
+    const headers=auth(token);
+    health=(async()=>{
+      await readArchive(headers);
+      const repo=await fetch(file.split('/contents/')[0],{headers,signal:AbortSignal.timeout(4000)});
+      if(!repo.ok)throw issue('repository',repo.status);
+      const info=await repo.json();
+      if(info.archived||info.permissions?.push===false)throw issue('permission',403);
+      console.info('Feedback archive readable');
+      return true;
+    })().catch(err=>{report(err);return false});
+  }
+  return health;
+}
+async function append(line, token){
+  const headers=auth(token);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const current = await fetch(file + '?ref=' + branch, {
-      headers, cache: 'no-store', signal: AbortSignal.timeout(4500)
-    });
-    if (!current.ok) throw Error('Archive unavailable');
-    const data = await current.json();
-    if (data.encoding !== 'base64' || !data.content || !data.sha || data.size > 940000)
-      throw Error('Archive needs maintenance');
+    const data=await readArchive(headers);
     const text = Buffer.from(data.content, 'base64').toString('utf8');
     // Re-read after competing commits. An identical suggestion on the same UTC day is a no-op.
     if (text.split('\n').includes(line)) return;
@@ -41,7 +75,7 @@ async function append(line, token) {
       })
     });
     if (updated.ok) return;
-    if (updated.status !== 409) throw Error('Write unavailable');
+    if (updated.status !== 409) throw issue('write',updated.status);
   }
   throw Error('Archive busy');
 }
@@ -50,7 +84,10 @@ function handler(check) {
   return async function suggestions(req,res) {
     res.setHeader('Cache-Control','private, no-store');
     const send=(status,error)=>res.status(status).json(error?{error}:{ok:true});
-    const {GOOGLE_CLIENT_ID: audience, FEEDBACK_GITHUB_TOKEN: token} = process.env;
+    const audience=process.env.GOOGLE_CLIENT_ID?.trim();
+    const token=process.env.FEEDBACK_GITHUB_TOKEN?.trim().replace(/^Bearer\s+/i,'');
+    if(req.method==='GET'&&audience&&token&&!(await readiness(token)))
+      return res.status(200).json({clientId:null,archiveOffline:true});
     if (req.method==='GET') return res.status(200).json({clientId: audience && token ? audience : null});
     if (req.method!=='POST') return send(405,'Use POST.');
     if (!audience || !token) return send(503,'Sign-in is not configured.');
@@ -72,7 +109,7 @@ function handler(check) {
     recent.set(identity.sub,now+60000);
     const line=new Date(now).toISOString().slice(0,10)+' ['+category+'] '+text.trim().replace(/\s+/gu,' ');
     try {await append(line,token);return send(200)}
-    catch {recent.delete(identity.sub);return send(503,'Could not confirm the post. Please retry later.')}
+    catch(err){recent.delete(identity.sub);expires=0;return send(503,report(err))}
   };
 }
 module.exports=handler(verify);
