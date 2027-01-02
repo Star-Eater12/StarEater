@@ -149,3 +149,46 @@ async function testScore(){
  console.log('Adaptive mix, both sector changes and mute passed.');
 }
 testScore().catch(err=>{console.error(err);process.exitCode=1});
+
+// Inspect the actual instanced geometry sent to WebGL without a browser.
+function testSolarSystem(){
+ const rows=[];
+ const gl=new Proxy({
+  DYNAMIC_DRAW:1,STATIC_DRAW:2,
+  bufferData(target,data,usage){
+   if(usage!==1)return;
+   for(let i=0;i<data.length;i+=16){
+    if(data[i+4]===1||data[i+4]===3||data[i+15]===19)
+      rows.push(data.subarray(i,i+16))
+   }
+  }
+ },{get:(obj,key)=>obj[key]??(()=>true)});
+ const cv={getContext:()=>gl,width:1600,height:900};
+ const renderer=vm.runInNewContext(source('space')+'\ncreateSpace')(cv);
+ renderer.finale(11);
+ const planets=rows.filter(b=>b[4]===1);
+ assert.deepEqual(planets.map(b=>b[15]),[10,11,12,13,14,15,16,17]);
+ assert.deepEqual(rows.filter(b=>b[4]===3).map(b=>b[15]),[15]);
+ let previous=0;
+ for(const b of planets){
+  const distance=Math.hypot(b[0],b[1]-24);
+  assert.ok(distance>previous);previous=distance
+ }
+ for(const [w,h] of [[1600,900],[390,844]]){
+  cv.width=w;cv.height=h;
+  const camera=Math.max(1.17*h,.71*w)/Math.min(w/1600,h/900);
+  for(let f=13*24;f<21*24;f++){
+   rows.length=0;renderer.finale(f/24);
+   const earth=rows.find(b=>b[15]===-2),moon=rows.find(b=>b[15]===19);
+   // Exact conic bounds of a perspective-projected sphere along the line of centers.
+   const dx=moon[0]-earth[0],dy=moon[1]-earth[1],d=Math.hypot(dx,dy);
+   function limb(b,sign){
+    const z=camera-b[2],r=b[3],u=(b[0]*dx+b[1]*dy)/d;
+    return (u*z+sign*r*Math.sqrt(z*z+u*u-r*r))/(z*z-r*r)
+   }
+   assert.ok(limb(moon,-1)>limb(earth,1),'Lunar overlap at frame '+f)
+  }
+ }
+ console.log('Eight planets and 384 projected Moon positions passed.')
+}
+testSolarSystem();
