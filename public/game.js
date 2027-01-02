@@ -13,7 +13,7 @@ function resize(){
  W=innerWidth;H=innerHeight;D=min(devicePixelRatio||1,1.8,Math.sqrt(2350000/(W*H)));
  for(let cv of [canvas,$('overlay')]){cv.width=W*D;cv.height=H*D}
  U=clamp(min(W/910,H/630),.6,1.85);R=hypot(W,H)/U/2;
- if(pReady&&mode!=='finale'&&mode!=='intro'&&mode!=='vault')render()
+ if(pReady&&mode!=='atlas'&&mode!=='finale'&&mode!=='intro'&&mode!=='vault')render()
 }
 let pReady=false;
 onresize=resize;resize();
@@ -71,11 +71,15 @@ const skills=[
 ];
 function release(){keys={};stick=null}
 function play(){space.stopTitle?.();if(document.activeElement)document.activeElement.blur();mode='play';if(typeof soundtrack!=='undefined'){soundtrack.open(false);soundtrack.volume()}layer.hidden=true;$('hud').hidden=false;$('hud').style.display='block';$('pause').style.display='block';$('dash').style.display='block';release()}
-function start(){
+function start(systemSeed=freshSeed(),firstPlanet=0){
 if(runType!==1&&!unlocked(build))build=0;
 pReady=true;collapse=null;mines=[];audio();if(typeof soundtrack!=="undefined")soundtrack.begin();tone(90,420,.55);p={x:0,y:0,cx:0,cy:0,cxv:0,cyv:0,leanX:0,leanY:0,dx:0,dy:0,wake:[],heat:0,spin:0,vx:0,vy:0,r:15,echo:0,feed:0,hp:5+meta.perks[0],max:5+meta.perks[0],xp:0,seen:new Set(),need:evolutionCost(1),lvl:1,mass:0,cd:0,dash:0,inv:1,skills:Array(8).fill(0),arc:0,gun:0,bites:0};
 food=[];enemies=[];shots=[];fx=[];lasers=[];boss=null;age=0;enemyTime=3.6;bonus=0;shake=0;notice=0;earned=0;spawnCount=0;combo=comboTime=0;zoom=1;phase=0;dirX=1;dirY=0;
 initRun();
+p.worldSeed=runType===1?Number(runDate.replace(/-/g,'')):systemSeed>>>0;
+p.worldIndex=runType===1?0:firstPlanet;
+const sky=worldSpec(p.worldSeed,p.worldIndex);
+p.skyClass=sky.id;p.skySeed=sky.seed;
 // Preserve the opening tutorial, then vary the order of later patrols.
 p.patrols=patrols.map((list,i)=>{
  const order=list.slice(),first=i?0:3;
@@ -136,7 +140,8 @@ function edge(distance){let a=random()*TAU,r=distance||min(W,H)/U/zoom*.63;retur
 function spawnFood(x,y,type){
 if(x===undefined)[x,y]=edge(rand(max(245,pullRadius()*1.34),R*1.29/zoom));
 if(type===undefined)type=random()<.055?1:0;
-food.push({x,y,type,r:type===0?rand(4,7):type===1?rand(12,21):10,seed:random()*TAU,id:floor(random()*6),vx:0,vy:0})
+food.push({x,y,type,r:type===0?rand(4,7):type===1?rand(12,21):10,seed:random()*TAU,id:floor(random()*6),vx:0,vy:0});
+if(type===1)Object.assign(food[food.length-1],worldSpec(p.worldSeed,p.worldIndex++))
 }
 // Alternate pressure and recovery. Each sun unlocks more complex patrols.
 const roster={
@@ -538,6 +543,12 @@ if(typeof soundtrack!=='undefined'&&!$('mix').hidden){
  if(e.key==='Escape'){soundtrack.open(false);$('sound').focus();return}
  if(e.target.closest('#mix'))return
 }
+if(mode==='atlas'){
+ if(e.key==='Escape')leaveAtlas(false);
+ if(e.target?.tagName!=='INPUT'&&e.key==='ArrowRight')setWorld(atlasIndex+1);
+ if(e.target?.tagName!=='INPUT'&&e.key==='ArrowLeft')setWorld(atlasIndex-1);
+ return
+}
 if(mode==='feedback'){if(e.key==='Escape')home();return}
 if(e.repeat)return;let k=e.key.toLowerCase();k=movingKeys[k]||k;
 if(mode==='choose'&&['1','2','3'].includes(k)){mutate(+k-1);return}
@@ -559,6 +570,7 @@ let accumulated=0;
 function frame(now){
 let dt=min(.08,(now-last)/1000);last=now;clock+=dt;
 if(mode==='intro'||mode==='vault')titleArt();
+else if(mode==='atlas')showWorld();
 else if(mode==='finale')lastSun.draw();
 else if(mode==='play'){accumulated+=dt;
  while(accumulated>=1/120&&mode==='play'){step(1/120);accumulated-=1/120}
@@ -568,7 +580,9 @@ requestAnimationFrame(frame)
 }
 if(typeof soundtrack!=='undefined')soundtrack.init();
 if(typeof lastSun!=='undefined')lastSun.init();
-if(typeof location!=='undefined'&&location.hash==='#last-sun')showEnding(true);
+const requestedWorld=typeof location!=='undefined'&&/^#world-([a-f0-9]{8})-(\d{1,3})$/i.exec(location.hash);
+if(requestedWorld)atlas(parseInt(requestedWorld[1],16),Number(requestedWorld[2]));
+else if(typeof location!=='undefined'&&location.hash==='#last-sun')showEnding(true);
 else if(typeof location!=='undefined'&&location.hash==='#feedback')feedback();else home();
 requestAnimationFrame(frame);
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();if(mode==='play')pauseRun()});
@@ -768,5 +782,9 @@ if(rift){
 c.restore();
 return (x,y)=>[(x+ox)*unit,(y+oy)*unit]
 }
-return {title:titleArt,stopTitle,game:render}
+function observe(w,h,t,id,variant,yaw,zoom){
+ background(-w,-h,5);
+ planet(w*(w<h*.98?.5:.66),h*(w<h*.98?.395:.5),min(w,h)*.28*zoom,id,-.27,variant+yaw+t*.045)
+}
+return {title:titleArt,stopTitle,game:render,observe}
 }

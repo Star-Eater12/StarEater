@@ -138,17 +138,123 @@ function createSpace(canvas){
   float flare=pow(.5+.5*cos(a+spin*1.63+rim*3.),14.);
   float edge=exp(-rim*49.)*(.78+1.8*flare)+exp(-rim*7.)*(.17+.59*flare);
   float outside=smoothstep(.95,1.02,r);
-  float power=disc+edge+outside*loop;
+  float veins=noise(vec2(297.*u+gas*9.,7.*sin(b+spin*.7)));
+  float shear=.79+.35*veins+.19*filaments;
+  float power=disc*shear+edge+outside*loop;
+  float photon=exp(-abs(r-1.026)*171.);
+  power+=photon*(.69+.67*flare);
+  power*=.97-.27*cos(b);
   float haze=.23*exp(-abs(q.y)*1.8-abs(q.x)*.54)+.13*exp(-rim*2.);
   vec3 color=tint.rgb*(power+haze*outside)+vec3(1.,.79,.48)*pow(power,2.8)*.21;
   color+=vec3(.23,.075,.025)*outside*exp(-rim*2.5);
+  color=1.13*(1.-exp(-1.38*color));
+  color+=vec3(.85,.76,.62)*.24*photon;
+  color*=smoothstep(.48,.87,r);
   float alpha=max(1.-outside,smoothstep(.01,.82,power+haze));
   return vec4(color,alpha)*(1.-smoothstep(3.23,3.74,r));
+ }
+ // Noise in object coordinates avoids both a visible meridian and polar stretching.
+ float lattice(vec3 p){
+  p=fract(p*vec3(.1031,.1030,.0973));
+  p+=dot(p,p.yzx+33.33);
+  return fract((p.x+p.y)*p.z);
+ }
+ float field(vec3 p){
+  vec3 a=floor(p),u=fract(p);u=u*u*(3.-2.*u);
+  vec3 x=vec3(1,0,0),y=x.zxy,z=x.yzx;
+  return mix(mix(mix(lattice(a),lattice(a+x),u.x),mix(lattice(a+y),lattice(a+x+y),u.x),u.y),
+    mix(mix(lattice(a+z),lattice(a+x+z),u.x),mix(lattice(a+y+z),lattice(a+x+y+z),u.x),u.y),u.z);
+ }
+ float terrain(vec3 p){
+  float h=0.,w=.51;
+  for(int i=0;i<6;i++){
+   h+=field(p)*w;
+   p=2.06*mat3(.8,-.6,0.,.48,.64,-.6,.36,.48,.8)*p+13.4;
+   w*=.49;
+  }
+  return h;
+ }
+ vec3 world(vec3 p,vec3 n,vec3 v,vec3 l){
+  float id=floor(seed),key=fract(seed);
+  vec3 off=vec3(7.,23.,61.)*key+id*3.;
+  vec3 q=p*(2.45+key*1.83)+off;
+  float turbulence=terrain(q);
+  float relief=terrain(q*1.74+.86*turbulence);
+  float coast=.58*turbulence+.42*relief;
+  float grit=terrain(q*16.+relief);
+  float rough=abs(grit-.5);
+  float lat=p.y;
+  vec3 ground,emit=vec3(0.),air=vec3(.18,.48,.91);
+  float mirror=0.;
+  if(id==2.||id==3.){
+   vec3 storm=normalize(vec3(.48,-.26,.84));
+   vec3 d=p-storm;
+   float oval=length(d*vec3(4.,8.,4.));
+   float bands=lat+.038*(relief-.5)+.095*exp(-oval*oval);
+   float eddy=terrain(vec3(q.x+grit,bands*39.+key*77.,q.z));
+   float winds=.23*sin(bands*26.+3.*eddy)+.19*sin(bands*68.+eddy*3.1)+.51*eddy+.2;
+   vec3 dark=id==2.?vec3(.26,.12,.064):vec3(.018,.09,.19);
+   air=id==2.?vec3(.93,.67,.38):vec3(.24,.74,.87);
+   ground=mix(dark,air,clamp(winds,0.,1.));
+   ground=mix(ground,vec3(.91,.88,.81),smoothstep(.72,.93,eddy));
+   ground=mix(ground,dark*1.31,1.-smoothstep(.35,1.14,oval+.32*grit));
+  }else if(id==1.||id==4.){
+   float ridge=1.-abs(2.*relief-1.);
+   air=id==1.?vec3(.9,.38,.16):vec3(.35,.8,.98);
+   ground=mix(air*.21,air,clamp(1.34*coast+grit*.44-.27,0.,1.));
+   float fractures=abs(terrain(q*2.7+.65*grit)-.52);
+   if(id==1.){
+    emit=vec3(1.5,.28,.036)*exp(-fractures*92.)*smoothstep(.45,.65,relief);
+    ground*=.56+.42*ridge;
+   }else{
+    ground=mix(ground,vec3(.91,.97,1.),smoothstep(.44,.62,coast+rough*.36));
+    ground*=.61+.39*smoothstep(0.,.018,fractures);
+   }
+  }else{
+   float sea=(id==0.?.52:.435)+.067*(key-.5);
+   float h=coast+.048*(grit-.5)-sea;
+   vec3 ocean=mix(vec3(.009,.044,.138),vec3(.032,.38,.47),exp(-abs(h)*37.));
+   vec3 plain=mix(vec3(.066,.19,.112),vec3(.57,.34,.145),smoothstep(.4,.61,relief-abs(lat)*.1));
+   if(id==5.){
+    air=vec3(.21,.79,.69);
+    ocean=mix(vec3(.006,.057,.063),vec3(.11,.64,.59),exp(-abs(h)*23.));
+    plain=mix(vec3(.036,.16,.086),vec3(.48,.56,.14),smoothstep(.35,.68,relief));
+   }
+   vec3 rock=mix(plain,vec3(.37,.33,.31),smoothstep(.075,.16,h));
+   ground=mix(ocean,rock*(.65+.71*grit),smoothstep(-.003,.004,h));
+   ground=mix(ground,vec3(.83,.88,.93),smoothstep(.79,.88,abs(lat)+h*.83+rough*.28));
+   mirror=1.-smoothstep(-.01,.015,h);
+   vec3 wind=p;wind.xz=rotate2(.012*frame.x+.22*lat+.078*turbulence)*wind.xz;
+   float cloud=terrain(wind*8.6+off+relief*.65);
+   float cover=smoothstep(.52,.72,cloud+.21*(grit-.5));
+   ground=mix(ground,vec3(.93,.97,1.),cover*.89);
+   mirror*=1.-cover;
+   emit=vec3(1.,.51,.19)*smoothstep(.78,.97,field(q*68.))*smoothstep(.48,.62,grit)*exp(-abs(h-.018)*31.)*.8;
+  }
+  vec3 bump=cross(dFdx(n),dFdy(n));
+  float detail=grit*(1.-mirror);
+  vec3 dn=dFdx(n),dm=dFdy(n);
+  vec3 grad=cross(dm,n)*dFdx(detail)+cross(n,dn)*dFdy(detail);
+  vec3 perturbed=normalize(n-.008*grad/max(.0000001,length(bump)));
+  float sun=dot(n,l);
+  float diffuse=max(0.,dot(perturbed,l))*.52+max(0.,sun)*.48;
+  float fres=pow(max(0.,1.-dot(n,v)),3.6);
+  float spec=pow(max(0.,dot(n,normalize(v+l))),87.)*mirror;
+  vec3 light=ground*(.047+1.29*diffuse)+spec*vec3(.61,.71,.86);
+  light+=air*(fres*(.22+1.67*smoothstep(-.37,.65,sun))+.09*diffuse);
+  light+=emit*(id==1.?1.:1.-smoothstep(-.3,.14,sun));
+  return light;
  }
  void main(){
   vec2 uv=localPos.xy;float r=length(uv);
   if(kind==0.){outColor=vec4(sky(uv),1.);return;}
   if(kind==6.){if(r>1.)discard;outColor=singularity(uv*3.75);return;}
+  if(kind==9.){
+   float dist=r*1.14-1.;
+   float strength=exp(-max(0.,dist)*38.)*(1.-smoothstep(.04,.139,dist));
+   float sun=clamp(.41+dot(uv,vec2(-.61,.58)),.02,1.);
+   outColor=vec4(tint.rgb*strength*sun*.68,0.);return;
+  }
   if(kind==7.){float f=pow(max(0.,1.-r),3.);outColor=vec4(tint.rgb*f*tint.a,0.);return;}
   if(kind==8.){float f=1.-smoothstep(.012,.036,abs(r-.95));outColor=vec4(tint.rgb*f*tint.a,0.);return;}
   vec3 n=normalize(N),v=normalize(V),l=normalize(vec3(-.72,.52,.36));
@@ -156,6 +262,9 @@ function createSpace(canvas){
   vec3 base=tint.rgb,p=localPos;
   float edge=pow(1.-facing,3.);
   vec3 col;
+  if(kind==1.&&seed>=0.&&seed<6.){
+   outColor=vec4(world(normalize(p),n,v,l),1.);return;
+  }
   if(kind==1.){
     vec2 k=p.xy*3.6+vec2(p.z*2.,p.z)+seed*7.;
     float cloud=fb(k*1.7+fb(k));
@@ -236,7 +345,7 @@ function createSpace(canvas){
      col=metal*(.25+.8*diff+.12*panel)+metal*shine*warm*1.62;
      col+=shine*pow(max(0.,dot(n,normalize(lightDir+v))),21.)*1.2;
      col+=silver*pow(max(0.,dot(n,normalize(v+vec3(.58,.42,-.45)))),30.)*.67;
-     col+=fres*(.22*silver+shine*warm*1.36);
+     col+=fres*(.36*silver+shine*warm*1.36);
      if(seed==-3.)col+=vec3(.12,.43,.65)*fres;
     }else{
      if(seed==19.){
@@ -364,10 +473,20 @@ function createSpace(canvas){
   loft(jets,[[-1.355,.02,s*.52,.142,.135],[-1.313,.02,s*.52,.155,.145]],12);
   for(let i=0;i<4;i++)loft(shell,[[-.72+i*.062,.305,s*.52,.015,.11],[-.695+i*.062,.305,s*.52,.015,.11]],4)
  }
+ // Full Blender geometry for close-ups, original low-poly mesh for small silhouettes.
+ const falconParts=typeof falcon==='undefined'||typeof atob==='undefined'?null:falcon.map((encoded,i)=>{
+  const raw=atob(encoded),vertices=new Float32Array(raw.length/2);
+  for(let j=0;j<vertices.length;j++){
+   const k=2*j,bits=raw.charCodeAt(k)|(raw.charCodeAt(k+1)<<8);
+   vertices[j]=((bits<<16)>>16)/16000
+  }
+  return batch('falcon'+i,vertices)
+ });
  const parts=[shell,plating,glass,markings,jets].map((mesh,i)=>batch('hull'+i,mesh));
  function fighter(x,y,z,r,pitch,yaw,roll,paint,accent,thrust,stretch=[1,1,1],flash=false){
   const palette=[0x263244,paint,0x0d253e,accent,thrust];
-  parts.forEach((draw,i)=>draw(x,y,z,r,i===4?5:4,flash?0xfff9ef:palette[i],pitch,yaw,roll,...stretch,i===4?.42:-1-i));
+  const hull=falconParts&&r>29?falconParts:parts;
+  hull.forEach((draw,i)=>draw(x,y,z,r,i===4?5:4,flash?0xfff9ef:palette[i],pitch,yaw,roll,...stretch,i===4?.42:-1-i));
   for(const s of [-1,1])for(let i=0;i<13;i++){
    const k=i/13,dx=(-1.36-k*(roll?1.38:.78))*r*stretch[0],dy=.02*r,dz=s*r*.52*stretch[2];
    const u=dx*cos(roll)-dy*sin(roll),v=dx*sin(roll)+dy*cos(roll);
@@ -392,9 +511,13 @@ function createSpace(canvas){
  function glow(x,y,z,r,col,intensity=1){light(x,y,z,r,7,col,0,0,0,1,1,1,0,intensity)}
  function halo(x,y,z,r,col,opacity=1){light(x,y,z,r,8,col,0,0,0,1,1,1,0,opacity)}
  function planet(x,y,z,r,id,a,tilt,variant=0){
-  sphere(x,y,z,r,1,colors[id],0,a,tilt,1,1,1,id+variant*.065);
-  if(id===2)rings(x,y,z,r,3,0xe3bbff,.38-cameraTilt,0,tilt);
-  glow(x,y,z,r*1.96,colors[id],.59)
+  sphere(x,y,z,r,1,colors[id],0,a,tilt,1,1,1,id+Math.min(.99999,Math.abs(variant)/tau));
+  if(id===2)rings(x,y,z,r,3,0xd3b696,.38-cameraTilt,0,tilt);
+  glow(x,y,z,r*1.69,colors[id],.29);
+  if(r>26&&cameraTilt===0){
+   const limb=r/Math.sqrt(1-(r/(distance-z))**2);
+   light(x,y,z,limb*1.14,9,[0x57b8ff,0xfb6a31,0xc3894e,0x459adb,0x98caff,0x55bba9][id])
+  }
  }
  function singularity(x,y,z,r,phase,t,spin=t*1.48,accent=hues[phase]){
   const k=scaleY/(1-(z*cos(cameraTilt)+y*sin(cameraTilt))/distance);
@@ -450,7 +573,7 @@ function createSpace(canvas){
   let rad=Math.min(w,h)/unit,span=w/unit*2.7;
   const wrap=(x,b)=>((x%b)+b)%b-b*.5;
   let giant=wrap(w/unit*2.22-p.x*.13,span);
-  planet(giant,-rad*1.03,-rad*.25,rad*.45,(phase+1)%4,t*.07,-.24);
+  planet(giant,-rad*1.03,-rad*.25,rad*.45,p.skyClass??(phase+1)%4,t*.042,-.24,p.skySeed||0);
   for(let i=0;i<143;i++){
    let a=i*287.937;
    let x=wrap(44*i+sin(i)*428-p.x*.35,span),z=wrap(i*73+cos(i)*60-p.y*.35,h/unit*2.9);
@@ -476,7 +599,7 @@ function createSpace(canvas){
    }
   }
   for(let f of food){
-   let q=f.fall||0,x=f.x-px,z=f.y-pz,r=f.r*(1-q*q),a=f.seed+t*.79,y=sin(a)*6*(1-q);
+   let q=f.fall||0,x=f.x-px,z=f.y-pz,r=f.r*(1-q*q),a=f.seed+t*(f.type===1?.23:.79),y=sin(a)*6*(1-q);
    if(q){
     // Recede along the viewing axis so the near side also slips behind the shadow.
     let sink=p.r*2.7*q*q*q;
@@ -694,5 +817,19 @@ function createSpace(canvas){
   }
   flush()
  }
- return {title,game,finale,prepareEnding}
+ function observe(w,h,t,id,variant,rotation,zoom){
+  const portrait=w<=h*.98,unit=Math.min(w,h);
+  const x=portrait?0:w*.159,y=portrait?h*.16:0;
+  const r=unit*(portrait?.29:.32)*zoom*(id===2?.82:1);
+  camera(w,h,1,t,t*14,0,0,0);
+  gl.uniform4f(well,4,4,.015,0);
+  planet(x,y,0,r,id,rotation+t*.048,-.27,variant);
+  for(let i=0;i<84;i++){
+   const a=i*18.22+.031*t,d=r*(2.3+sin(i*4.29)*.48);
+   const z=sin(a)*d*.66;
+   stone(x+d*cos(a),y+z*.51-d*cos(a)*.26,z,r*(.003+.015*(i%11/11)**3),4,0x697381,t*.09+i,a,i)
+  }
+  flush()
+ }
+ return {title,game,finale,prepareEnding,observe}
 }

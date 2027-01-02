@@ -56,3 +56,13 @@ With the optional sector mix on HTTPS with Web Audio, Helios uses Orbital Drift 
 At level 12, dash through The Last Sun. Below half health, look for the two gaps in its volleys. They rotate 60 degrees each time. Expedition victory is saved before the 36-second cinematic starts. Skip or press Escape to go to results. Endless continues without the film.
 
 [Preview the ending (spoilers)](https://stareater.vercel.app/#last-sun) without awarding a win. The finale uses the gameplay WebGL renderer with a deterministic 36-second timeline. The Earth surface map comes from the original finale. Without WebGL 2 the game falls back to a matching 24 fps render. The orbital view uses compressed distances and enlarged planets for legibility. Both paths use the same captions and music mixer. Gameplay planets use individual seeds for surface detail and color.
+
+## Worlds
+
+Open Worlds in the main menu. Drag to turn a planet, scroll to zoom, and use the arrows to change the planet index. The URL fragment includes an eight-digit hexadecimal system seed and a zero-based planet index. For example, open `#world-0011AABB-9` for a pelagic world. Launch expedition begins a standard run with the default core, the selected planet in the background and that same world as the first planet in the collectible sequence. The seed fixes planet types, radii and surface patterns. Spawn positions, rewards and combat remain independent. Daily trials derive their planet sequence from the UTC date.
+
+The WebGL 2 renderer computes terrain, clouds, ice, bands, ocean highlights and atmospheric scattering from object-space coordinates. Canvas fallback uses simpler illustrative surfaces. Existing browser saves use the same key and stay local to each origin.
+
+## Ship art
+
+Open `Art/Falcon.blend` in Blender 4.3 or later to inspect the full-detail interceptor. To regenerate the original asset and browser mesh from the source script, run `blender -b --factory-startup --python-exit-code 1 --python Art/fighter.py` from the repository root. This overwrites the Blend file and public/falcon.js. Close-range fighters use five material groups from that mesh, while small ships use the lightweight procedural geometry.

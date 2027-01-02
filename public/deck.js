@@ -26,6 +26,7 @@ function duration(n){return floor(n/60)+':'+String(floor(n%60)).padStart(2,'0')}
 function pickMode(i){runType=i;home()}
 function rotateBuild(n){build=(build+n+builds.length)%builds.length;home()}
 const icons={
+ planet:'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M5 11C-10 26 33 8 19 7',
  forge:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10M8 5l9 5',
  log:'M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 0-5-2-9 0zM12 6v14',
  controls:'M8 6h8c3 0 4 2 5 6l1 5q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-5q1-6 5-6ZM6 11h4m-2-2v4m7-1h.5m2-2h.5',
@@ -52,7 +53,7 @@ function home(){
  ${daily?'':'<button aria-label="Previous core" onclick="rotateBuild(-1)">'+icon('back')+'</button><button aria-label="Next core" onclick="rotateBuild(1)">'+icon('next')+'</button>'}</div>
  <button class="primary launch" onclick="start()" ${ok?'':'disabled'}>${icon('go')}${ok?['Launch expedition','Start daily trial','Start endless'][runType]:'Core locked'}<kbd>Enter ${icon('enter')}</kbd></button>
  </div>
- <nav><button onclick="vault()">${icon('forge')}Forge</button><button onclick="logbook()">${icon('log')}Flight log</button><button onclick="guide()">${icon('controls')}Controls</button><button onclick="feedback()">${icon('feedback')}Send an idea</button></nav>`,true)
+ <nav><button onclick="atlas()">${icon('planet')}Worlds</button><button onclick="vault()">${icon('forge')}Forge</button><button onclick="logbook()">${icon('log')}Flight log</button><button onclick="guide()">${icon('controls')}Controls</button><button onclick="feedback()">${icon('feedback')}Send an idea</button></nav>`,true)
 }
 function logbook(){
  mode='log';
@@ -125,4 +126,54 @@ function hudUpdate(){
   let el=$(id);el.disabled=q<1||!!collapse;el.style.setProperty('--pct',clamp(q,0,1)*100+'%');
   const label='<span>'+name+'<b>'+(q>=1?(W<721?'Ready':key):str)+'</b></span>';if(el.innerHTML!==label)el.innerHTML=label
  }
+}
+
+// A dedicated random stream keeps the planet sequence independent of particles,
+// enemy AI, UI timing and combat drops. Seed 0 is a valid system.
+let atlasSeed=0,atlasIndex=0,atlasYaw=0,atlasZoom=1;
+function worldSpec(seed,index){
+ let n=(seed+Math.imul(index+1,0x9e3779b9))>>>0;
+ n=Math.imul(n^(n>>>16),0x7feb352d);
+ n=Math.imul(n^(n>>>15),0x846ca68b);
+ n=(n^(n>>>16))>>>0;
+ return {id:n%6,seed:TAU*(n/4294967296),r:12+((n>>>8)%901)/100}
+}
+const seedCode=n=>n.toString(16).padStart(8,'0').toUpperCase();
+function freshSeed(){return Math.floor(Math.random()*4294967296)}
+function setWorld(index){
+ atlasIndex=Math.max(0,Math.min(999,index));atlasYaw=0;atlasZoom=1;
+ const {id}=worldSpec(atlasSeed,atlasIndex);
+ $('worldNumber').textContent=String(atlasIndex+1).padStart(3,'0')+'   /   '+['Pelagic','Volcanic','Ringed giant','Ice giant','Glacial','Temperate'][id];
+ $('worldName').textContent=['Thalassa','Cinder','Aurelia','Nereid','Boreas','Verdant'][id];
+ $('worldSeed').value=seedCode(atlasSeed);
+ $('prevWorld').disabled=!atlasIndex;$('nextWorld').disabled=atlasIndex===999;
+ history.replaceState(null,'','#world-'+seedCode(atlasSeed)+'-'+atlasIndex)
+}
+function leaveAtlas(launch){
+ history.replaceState(null,'',location.pathname+location.search);
+ if(launch){runType=0;build=0;start(atlasSeed,atlasIndex)}else home()
+}
+function atlas(seed=freshSeed(),index=0){
+ mode='atlas';atlasSeed=seed;
+ panel(`<div id="orbital" aria-label="Drag to rotate planet"></div>
+ <div class="catalog"><div class="micro" id="worldNumber"></div>
+ <h2 id="worldName"></h2>
+ <div class="selector"><button id="prevWorld" aria-label="Previous planet" onclick="setWorld(atlasIndex-1)">←</button><button onclick="atlasSeed=freshSeed();setWorld(0)">New system</button><button id="nextWorld" aria-label="Next planet" onclick="setWorld(atlasIndex+1)">→</button></div>
+ <label class="micro" for="worldSeed">System seed</label>
+ <form id="openSeed"><input id="worldSeed" spellcheck="false" autocomplete="off" maxlength="8" pattern="[A-Fa-f0-9]{1,8}" required title="Enter 1–8 hexadecimal digits"><button>Load</button></form>
+ <p>Drag to rotate. Share the page link to revisit this planet.</p>
+ <button class="primary" onclick="leaveAtlas(true)">Launch expedition ${icon('go')}</button>
+ <button class="link" onclick="leaveAtlas(false)">Back to menu</button></div>`);
+ layer.className='observatory';setWorld(index);
+ $('openSeed').onsubmit=e=>{e.preventDefault();atlasSeed=parseInt($('worldSeed').value,16)>>>0;setWorld(0)};
+ const area=$('orbital');
+ let lastX=0;
+ area.onpointerdown=e=>{lastX=e.clientX;area.setPointerCapture(e.pointerId)};
+ area.onpointermove=e=>{if(area.hasPointerCapture(e.pointerId)){atlasYaw-=(e.clientX-lastX)*.012;lastX=e.clientX}};
+ area.onwheel=e=>{atlasZoom=clamp(atlasZoom-e.deltaY*.001,.64,1.35);e.preventDefault()}
+}
+function showWorld(){
+ const spec=worldSpec(atlasSeed,atlasIndex);
+ c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,W,H);
+ space.observe(W,H,clock,spec.id,spec.seed,atlasYaw,atlasZoom)
 }

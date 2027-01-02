@@ -120,6 +120,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  assert.equal(el('submitIdea').disabled,true);
  context.location.protocol='file:';run('feedback()');await tick();
  assert.equal(el('official').hidden,false);
+ verifySeeds();
  console.log('Audio and feedback UI checks passed.');
 })().catch(err=>{console.error(err);process.exitCode=1});
 
@@ -192,3 +193,19 @@ function testSolarSystem(){
  console.log('Eight planets and 384 projected Moon positions passed.')
 }
 testSolarSystem();
+
+function verifySeeds(){
+ const preview=run('worldSpec(0x0011aabb,9)');
+ assert.equal(preview.id,0);
+ assert.equal(run("seedCode(0x0011aabb)"),"0011AABB");
+ assert.notEqual(preview.seed,run('worldSpec(0x0011aabc,9).seed'));
+ const runAgain=()=>run(`(()=>{
+  start(0x0011aabb,9);
+  const items=food.filter(item=>item.type===1);
+  while(items.length<10){spawnFood(0,0,1);items.push(food[food.length-1])}
+  return items.slice(0,10).map(({id,seed,r})=>({id,seed,r}))
+ })()`);
+ const planets=runAgain();
+ assert.deepEqual(planets[0],preview);
+ assert.deepEqual(planets,runAgain());
+}
