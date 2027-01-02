@@ -29,20 +29,20 @@ function createSpace(canvas){
   vec3 o=camera(center.xyz);
   vec3 v=point*stretch.xyz*center.w;
   vec3 pos=o+((kind==0.||kind>=6.)?v:camera(spin(v)));
-  if((kind==1.||kind==2.)&&seed<0.){
-   float tide=paint.a*pow(max(0.,.5-.5*normalize(spin(point)).x),3.);
-   pos.xy+=center.w*tide*vec2(-1.6,.68);
-  }
   N=camera(spin(normal/stretch.xyz));
   V=vec3(0.,0.,view.z)-pos;
   float d=view.z-pos.z;
   gl_Position=vec4(pos.xy*view.xy*view.z,d-2.,d);
+  if((kind==1.||kind==2.)&&seed<0.){
+   gl_Position=vec4(pos.xy*view.xy,.48-point.z*.03,1.);
+   V=vec3(0.,0.,1.);
+  }
   // Deflect the projected silhouettes of distant rocks and planets.
-  if((kind==1.||kind==3.||kind==4.) && (center.y < -150. || (frame.w==0. && o.z<0.)) && d>0.){
+  if((kind==1.||kind==3.||kind==4.) && frame.w!=0. && center.y < -150. && d>0.){
    vec2 axis=vec2(view.w,1.);
    vec2 ray=(gl_Position.xy/d-well.xy)*axis;
    float rho=length(ray)/well.z;
-   float warp=1./(rho*rho+4.);
+   float warp=smoothstep(150.,220.,-center.y)/(rho*rho+4.);
    gl_Position.xy=(well.xy+rot(-2.2*warp)*ray*(1.+3.7*warp)/axis)*d;
   }
   if(kind==0.)gl_Position=vec4(point.xy,.99999,1.);
@@ -254,6 +254,22 @@ function createSpace(canvas){
   vec2 uv=localPos.xy;float r=length(uv);
   if(kind==0.){outColor=vec4(sky(uv),1.);return;}
   if(kind==6.){if(r>1.)discard;outColor=singularity(uv*3.75);return;}
+  if(kind==10.){
+   // A narrow tear, with two independently moving layers of heated gas.
+   vec2 q=rotate2(-.39)*uv;
+   float t=frame.x, y=q.y;
+   float taper=1.-smoothstep(.48,.91,abs(y));
+   float mid=.075*sin(6.*y+.36*t)+.024*sin(15.*y-.52*t);
+   float x=q.x-mid, dust=fb(vec2(8.*x,4.*y-.64*t));
+   float width=(.072+.103*dust)*taper;
+   float dist=abs(abs(x)-width);
+   float filament=exp(-78.*dist)+.35*exp(-26.*dist);
+   float flame=exp(-6.*abs(x))*(.4+1.6*dust);
+   float trail=exp(-85.*abs(dist-.1-.065*sin(9.*y+2.*t+6.*dust)));
+   vec3 color=vec3(1.,.36,.017)*flame+vec3(1.,.78,.28)*(filament+.52*trail);
+   float shadow=1.-smoothstep(0.,.04,abs(x)-width);
+   outColor=vec4(color*taper*(1.-shadow*.37),shadow*taper*.91);return;
+  }
   if(kind==9.){
    float dist=r*1.14-1.;
    float strength=exp(-max(0.,dist)*38.)*(1.-smoothstep(.04,.139,dist));
@@ -270,69 +286,46 @@ function createSpace(canvas){
   if(kind==1.&&seed>=0.&&seed<6.){
    outColor=vec4(world(normalize(p),n,v,l),1.);return;
   }
-  if(kind==1.){
-    vec2 k=p.xy*3.6+vec2(p.z*2.,p.z)+seed*7.;
-    float cloud=fb(k*1.7+fb(k));
-    float bands=fb(vec2(p.x*3.+p.z+seed,p.y*(12.+fract(seed)*18.)+cloud*4.+seed*21.));
-    float storms=fb(k*5.3+cloud*3.);
-    float f=(seed<.5||seed>=5.)?cloud:bands;
-    vec3 surface=mix(base*.28,base*1.32,smoothstep(.19,.77,f));
-    if((seed<.5||seed>=5.))surface=mix(surface,vec3(.22,.82,.6),smoothstep(.53,.565,cloud));
-    surface=mix(surface,vec3(.96,.92,.89),smoothstep(.58,.8,bands)*.83);
-    surface=mix(surface,vec3(.92,.97,1.),smoothstep(.56,.8,storms)*.49);
-    col=surface*(.045+1.08*diff)+base*edge*.95+vec3(.22,.48,.96)*edge*.52;
-    col+=pow(max(0.,dot(normalize(l+v),n)),30.)*.19;
-    if(seed==-2.){
-     float night=smoothstep(14.,19.,frame.x);
-     vec2 st=p.xy*vec2(.489,-.489)+.5;
-     vec3 atlas=texture(terra,st).rgb;
-     vec3 world=mix(surface,atlas*1.06,smoothstep(.03,.24,p.z)*step(.001,length(atlas)));
-     float vapor=fb(p.xy*15.+p.z*4.+vec2(frame.x*.055,0.)+cloud*2.);
-     world=mix(world,vec3(.86,.95,1.),smoothstep(.59,.82,vapor)*.6);
-     float powerGrid=stars(st*149.,.57)*smoothstep(.46,.69,fb(st*34.))*smoothstep(-.1,.42,p.x);
-     float live=1.-smoothstep(18.,21.2,frame.x+cloud*1.9-p.x);
-     vec3 keyLight=normalize(vec3(-.84,.32,.62-1.42*night));
-     float daylight=smoothstep(-.16,.52,dot(n,keyLight));
-     float glint=pow(max(0.,dot(n,normalize(keyLight+v))),76.)*smoothstep(.01,.19,world.b-world.r);
-     col=world*(.049+daylight*(1.-.87*night))+vec3(.9,.91,1.)*glint*.56*(1.-night);
-     col+=vec3(1.,.61,.21)*powerGrid*8.*live*(1.-daylight*.94);
-     col+=vec3(.97,.32,.08)*exp(-abs(dot(n,keyLight))*19.)*edge*(1.-night);
-     col+=vec3(.1,.49,1.)*(edge*.86+.072*diff)+vec3(.44,.8,1.)*pow(1.-facing,8.);
-     col+=vec3(1.,.31,.07)*smoothstep(.64,.85,vapor)*tint.a*3.;
+  if((kind==1.||kind==2.)&&seed<0.){
+    vec3 surface=normalize(p);
+    if(surface.z<0.)discard;
+    vec2 xy=surface.xy;
+    float rim=1.-surface.z;
+    float grain=fb(xy*64.+fb(xy*19.)*2.);
+    float boundary=xy.x+.075*sin(xy.y*17.)+.038*sin(xy.y*53.)+.055*(grain-.5);
+    float gap=boundary-tint.a;
+    if(gap<0.)discard;
+    if(seed==-1.){
+     vec2 cell=xy*6.+frame.x*vec2(.021,-.015);
+     float swirl=fb(cell+vec2(fb(cell*1.6),fb(cell*2.7))*2.4);
+     float hot=fb(cell*5.+swirl*6.+frame.x*.12);
+     float flux=clamp(.24*grain+.42*hot+.55*swirl,0.,1.);
+     col=mix(vec3(.58,.095,.013),vec3(1.6,1.12,.51),smoothstep(.24,.8,flux));
+     col+=vec3(.99,.48,.12)*pow(rim,5.);
+    }else if(seed==-2.){
+     vec2 coord=rotate2(.014*(frame.x-14.))*xy;
+     vec3 atlas=texture(terra,coord*vec2(.488,-.488)+.5).rgb;
+     float dusk=smoothstep(13.,20.,frame.x);
+     float day=smoothstep(-.36,.62,dot(surface,normalize(vec3(-.84,.54,.42-.82*dusk))));
+     vec3 albedo=mix(vec3(.012,.065,.16),atlas,step(.001,length(atlas)));
+     float sea=smoothstep(.04,.2,atlas.b-atlas.r);
+     float sun=pow(max(0.,dot(surface,normalize(vec3(-.56,.31,.81)))),80.);
+     col=albedo*(.46+.76*day)*(1.-.44*dusk)+vec3(.87,.86,.75)*sun*sea*.38*(1.-dusk);
+     col+=vec3(.1,.42,.9)*(.035+pow(rim,3.)*.8)*(.24+.87*day);
+     col+=vec3(.55,.83,1.)*pow(rim,10.)*(.25+.75*day);
+    }else{
+     float maria=fb(xy*4.+grain*.4);
+     float day=max(0.,dot(surface,normalize(vec3(-.89,.31,.27))));
+     col=vec3(.86,.85,.82)*(.34+.37*grain+.55*maria)*(.06+day);
     }
-    // The tableau uses the same surface noise as gameplay, lit from the
-    // remains of the star. seed 10..17 identifies Mercury through Neptune.
-    if(seed>=10.){
-     float id=seed-10.;
-     vec3 axis=normalize(vec3(cos(tint.a),sin(tint.a),.19));
-     float sunward=max(0.,dot(n,axis));
-     float grain=fb(p.xy*34.+p.z*8.);
-     float lat=p.y+.021*(grain-.5)+.035*(cloud-.5);
-     float wind=fb(vec2(p.x*3.+p.z,lat*46.));
-     vec3 rock=base*(.39+.74*cloud+.43*grain);
-     vec3 air=base;
-     if(id==1.)rock=base*(.56+.73*bands+.23*wind);
-     if(id==2.)rock=texture(terra,p.xy*vec2(.489,-.489)+.5).rgb*1.42+base*.32;
-     if(id==3.)rock=mix(rock*mix(.52,1.22,cloud),vec3(.85,.77,.71),smoothstep(.88,.96,abs(p.y)));
-     if(id==4.){
-      float vortex=length((p.xy-vec2(.48,-.22))*vec2(4.5,10.));
-      float streak=.61+.21*sin(29.*lat+wind*2.)+.54*(wind-.5)+.13*sin(71.*lat+cloud*4.);
-      rock=mix(vec3(.48,.275,.17),vec3(1.,.92,.76),clamp(streak,0.,1.));
-      rock=mix(rock,vec3(.79,.34,.19),1.-smoothstep(.55,1.1,vortex+.21*wind));
-     }
-     if(id==5.)rock=base*(.65+.46*wind+.11*sin(lat*34.));
-     if(id>=6.)rock=base*(.74+.26*wind+.18*cloud);
-     col=rock*(.125+1.16*pow(sunward,.73))+air*edge*(.09+.37*sunward);
-    }
-  }else if(kind==2.){
+    col+=vec3(1.,.4,.09)*exp(-gap*56.)*(.6+grain);
+    outColor=vec4(col,1.);return;
+  }
+  if(kind==2.){
     float t=frame.x;
     vec2 q=vec2(p.x+p.z*.38,p.y+p.z*.51)*4.;
     float f=fb(q*2.3+vec2(fb(q+t*.26),fb(q-t*.21))*3.);
     col=base*(.32+f*1.42)+vec3(1.,.88,.5)*pow(f,3.)*2.2+edge*.9;
-    if(seed==-1.){
-     float granules=fb(q*27.+f*4.+t*.22);
-     col=vec3(.98,.44,.17)*(.54+.57*f+.42*granules)+vec3(1.,.9,.61)*pow(f,4.)*2.+edge*.56;
-    }
   }else if(kind==3.){
     float u=length(p.xz);
     float k=.32+.68*noise(vec2(u*135.,seed));if(abs(u-1.47)<.029)discard;
@@ -345,6 +338,17 @@ function createSpace(canvas){
     vec3 lightDir=normalize(vec3(well.xy,-.25)+vec3(-.72,.58,-.16));
     float warm=max(0.,dot(n,lightDir));
     vec3 shine=vec3(1.,.66,.34);
+    if(frame.w==0.&&seed==24.){
+     float dust=noise(12.*(p.xy+p.z*.51));
+     outColor=vec4(base*(.28+.5*diff+.15*dust+.22*warm),1.);return;
+    }
+    if(seed==25.||seed==26.){
+     float grit=noise(18.*p.xy+p.z*5.);
+     vec3 dust=base*(.34+.5*diff+.17*grit+.18*warm);
+     if(seed==25.)dust+=vec3(.11,.24,.31)*edge;
+     else dust+=vec3(1.,.43,.045)*pow(warm,3.)*(.44+.4*grit);
+     outColor=vec4(dust,1.);return;
+    }
     if(seed<0.){
      float fres=pow(max(0.,1.-facing),3.);
      float seam=step(.939,fract(4.*p.x+sign(p.z)*p.z*1.8));
@@ -372,12 +376,6 @@ function createSpace(canvas){
     }
   }else{
     col=base*(.58+.67*diff)+edge*.45+vec3(seed);
-  }
-  if((kind==1.||kind==2.)&&seed<0.){
-   float split=fb(12.*p.xy+4.*p.z)+.23*fb(61.*p.yz)+n.x*.35;
-   float crack=split-(tint.a*1.52-.36);
-   if(crack<0.)discard;
-   col+=vec3(1.,.51,.14)*exp(-crack*29.)*2.;
   }
   outColor=vec4(col,1.);
  }`;
@@ -529,6 +527,24 @@ function createSpace(canvas){
   const colors=[0x243244,paint,0xb7cddd,lit];
   fleet[name].forEach((draw,i)=>draw?.(x,y,z,r,i===3?5:4,flash?0xffffff:colors[i],pitch,yaw,roll,1,1,1,i===3?.23:-1))
  }
+ // Cut hull plates, truss, fork, radiator, pipe elbow and paired tanks.
+ const salvage=[
+  [[0,0,1.06,.57,.14],[.52,.68,.49,.19,.12]],
+  [[0,.5,1.25,.13,.14],[0,-.5,1.25,.13,.14],[-.7,0,.1,.51,.1],[.56,0,.1,.51,.1]],
+  [[-.74,0,.22,.94,.33],[.22,.71,.95,.15,.23],[0,-.71,.78,.14,.15]],
+  [[0,0,.18,1,.28],...[-.71,-.25,.21,.67].map(y=>[0,y,1,.095,.15])],
+  [[-.52,0,.32,1,.34],[.24,-.69,.75,.32,.34],[.96,-.69,.1,.45,.44]],
+  [[0,0,.84,.27,.15],[-.47,0,.32,1,.36],[.47,.12,.32,.78,.36]]
+ ].map((parts,i)=>{
+  const mesh=[];
+  for(const [x,y,w,h,d] of parts){
+   const pts=Array.from({length:8},(_,j)=>[x+(j&1?w:-w),y+(j&2?h:-h),j&4?d:-d]);
+   for(const [a,b,c,e] of [[0,1,3,2],[4,5,7,6],[0,2,6,4],[1,3,7,5],[0,1,5,4],[2,3,7,6]]){
+    tri(mesh,pts[a],pts[b],pts[c]);tri(mesh,pts[a],pts[c],pts[e])
+   }
+  }
+  return batch('salvage'+i,mesh)
+ });
  const bg=batch('sky',quad),sphere=batch('sphere',library.world?.[2]||orb),rings=batch('rings',band),gem=batch('shards',diamond),ship=batch('ships',wing),stone=batch('rocks',library.basalt?.[2]||rock),disc=batch('singularity',quad,true),light=batch('lights',quad,true);
  gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function flush(){
@@ -621,14 +637,17 @@ function createSpace(canvas){
   let px=p.x-sx,pz=p.y-sz;
   if(objects.rift){
    let x=objects.rift.x-px,z=objects.rift.y-pz;
-   for(let j=0;j<74;j++){
-    let a=j*tau/74+t*.76,bright=j/74<objects.rift.hold/1.15;
-    let u=x+cos(a)*67,v=z+sin(a)*67;
-    glow(u,1,v,bright?24:11,0xffb534,bright?1.3:.88);
-    if(j%6===0)gem(u,5+sin(a*3+t)*6,v,5,5,0xffbf55,t,a,0)
+   // Two fractured banks stand clear of the opening. The HUD owns the hold arc.
+   disc(x,0,z,84,10,0xffbc53);
+   for(let side of [-1,1])for(let j=0;j<15;j++){
+    const v=j/7-1,span=Math.sqrt(Math.max(0,1-v*v)),h=side*17+j*9.34;
+    const u=side*(21+11*span+6*sin(h))+5*sin(v*4+t*.36);
+    const dx=u*cos(.39)-v*57*sin(.39),dy=u*sin(.39)+v*57*cos(.39);
+    const depth=3*sin(t*.71+h),size=(3+8*span)*(.75+.25*cos(h));
+    stone(x+dx,dy*cos(tilt)+depth*sin(tilt),z-dy*sin(tilt)+depth*cos(tilt),
+     size,4,j%3?0x695447:0xa5723a,tilt*.3,h,.4+side*.24,.76,1.52,.83,26);
+    glow(x+dx*.84,dy*cos(tilt),z-dy*sin(tilt),size*2,0xffa41c,.38)
    }
-   gem(x,20+6*sin(4*t),z,17,5,0xffad27,.22,t*2,.24,1,1,1,.15);
-   glow(x,15,z,86,0xff9222,.68)
   }
   if(p.flash>0){
    let q=1-p.flash/.48;
@@ -652,9 +671,20 @@ function createSpace(canvas){
    if(!q&&Math.hypot(f.vx,f.vy)>82)for(let j=1;j<9;j++)
     glow(x-f.vx*j*.008,y,z-f.vy*j*.008,r*1.5,0x83eaff,.32-j*.035);
    if(f.type===1)planet(x,y,z,r*1.35,f.id,a+q*5,-.35+sin(f.seed)*.28,f.seed);
-   else if(!f.wreck&&f.type===0){
-    model(['panel','bell','boom'][f.id%3],x,y,z,r*1.35,.67*sin(a*1.3),a+q*5,.48*cos(a),0x92cee4,0x71ffff);
-    glow(x,y,z,r*4.4,0x53e8ff,.76+.14*sin(a*3))
+   else if(f.type===0||f.wreck){
+    const type=Math.floor(f.seed*31)%12;
+    const paint=[0x8ca6b7,0xb7b6ac,0x927969,0x75889e,0xada08b][Math.floor(f.seed*19)%5];
+    const pitch=.69*sin(a*1.3),yaw=a+q*5,roll=.48*cos(a);
+    const marker=f.wreck?0xff735f:0x68d8f6;
+    if(type<3&&fleet[['panel','bell','boom'][type]]){
+     fleet[['panel','bell','boom'][type]].forEach((draw,i)=>draw?.(x,y,z,r*1.4,4,
+       [0x273446,paint,0xa7aeb7,marker][i],pitch,yaw,roll,1,1,1,25))
+    }else if(type<6){
+     stone(x,y,z,r*1.28,4,paint,pitch,yaw,roll,1.35,.42+.14*(type%3),.82,25)
+    }else{
+     salvage[type-6](x,y,z,r*1.18,4,paint,pitch,yaw,roll,1,1,1,25)
+    }
+    glow(x,y,z,r*3.7,marker,.39)
    }
    else{
     let col=f.wreck?0xff735f:f.type===2?0xff609c:0x50eaff;
@@ -749,8 +779,57 @@ function createSpace(canvas){
   flush();
   return (x,z)=>{x+=sx;z+=sz;let k=unit*dist/Math.max(1,dist-z*cos(tilt));return [x*k,z*sin(tilt)*k]}
  }
- // One continuous move from the dying star to a wide system view. Then
- // cut to low orbit and pull back until the horizon fills the frame.
+
+// Coordinates in the camera plane, +Y up. Replaying a frame never advances a simulation.
+function lastOrbit(t){
+ const ramp=(a,b)=>Math.max(0,Math.min(1,(t-a)/(b-a)));
+ function ease(a,b){const u=ramp(a,b);return u*u*(3-2*u)}
+ const earth=t>=11.2,pan=earth?ease(11.2,19.5):ease(0,4.6),push=earth?ease(23.6,26.8):ease(8,11);
+ const x=earth?-1550+1160*pan+294*push:-520+152*pan+244*push;
+ const y=earth?-32+65*pan:-91+40*pan;
+ const r=(earth?110:151)+32*pan+82*push;
+ const bodies=[];
+ function add(id,cx,cy,size,start,end,travel){
+  const progress=ramp(start,end);
+  bodies.push({id,cx,cy,size,start,end,travel,progress,front:2.36*progress-1.18})
+ }
+ if(!earth){
+  add(-1,520-127*pan-33*t,48+63*pan,378-148*pan,2.25,7.45,2.46)
+ }else{
+  const drift=ease(18.9,24.5);
+  const cx=388+33*pan-167*drift,cy=-187+244*pan;
+  const size=627-456*pan;
+  add(-2,cx,cy,size,19.65,23.72,2.23);
+  // A slow arc across the dark side. The Moon is stripped first.
+  const a=2.88-.29*pan;
+  add(-3,cx+(1.54*size+119)*Math.cos(a),cy+(1.54*size+119)*Math.sin(a),size*.234,17.55,18.86,1.55)
+ }
+ return {t,x,y,r,bodies,earth}
+}
+// Stratified samples of a disk. Every parcel has one release time, with no cycling.
+const parcels=Array.from({length:6200},(_,i)=>{
+ const jitter=k=>Math.abs(Math.sin(k*57.819)*43758.5453)%1;
+ const a=tau*jitter(i+3),r=Math.sqrt((i+jitter(i))/6200);
+ const u=r*Math.cos(a),v=r*Math.sin(a);
+ return [u,v,Math.sin(i*12.7),.38+1.5*(i*.618034%1)**3]
+});
+function debris(scene,body,emit,stride=1){
+ const {t,x,y,r}=scene,{cx,cy,size,start,end,travel,id}=body;
+ if(t<start||t>end+travel*1.13)return;
+
+ for(let i=0;i<parcels.length;i+=stride*(id===-3?6:1)){
+  const [u,v,lane,mass]=parcels[i];
+  const release=start+(end-start)*(1.18+u+.075*Math.sin(v*17)+.038*Math.sin(v*53))/2.36;
+  const q=(t-release)/(travel*(1+.11*lane));
+  if(q<=0||q>=1)continue;
+  const dx=cx+u*size-x,dy=cy+v*size-y;
+  const fall=q*q*(1.9-.9*q);
+  const d=Math.hypot(dx,dy)*(1-fall)+r*.91*fall;
+  const a=Math.atan2(dy,dx)*(1-fall)+fall*(.21+lane*.056)-2.69*q**4;
+  const scale=(id===-3?1.9:id===-1?5.1:3.75)*mass*Math.min(1,q*22,(1-q)*12);
+  emit(x+Math.cos(a)*d,y+Math.sin(a)*d,scale,q,i,id===-1?1:q,a)
+ }
+}
  let earthMap;
  function prepareEnding(){
   if(earthMap)return;
@@ -763,88 +842,29 @@ function createSpace(canvas){
   if(location.protocol!=='file:')earthMap.src='./earth.webp'
  }
  let hero;
+ // A single, seekable shot clock drives both renderers.
  function finale(t){
   if(!hero){
-   const mesh=[];
-   if(!library.closeup)for(let i=0;i<144;i++)for(let j=0;j<72;j++)for(let q of faces){
-    const u=polar((i+q%2)*tau/144,(j+(q>>1))*pi/72);
-    mesh.push(...u,...u)
-   }
-   hero=batch('closeup',library.closeup?.[2]||mesh);
-   // Solid close-ups must occlude the blended disk and lens glow.
+   hero=batch('closeup',library.closeup?.[2]||orb);
    const surface=batches.pop();batches.splice(batches.findIndex(b=>b.transparent),0,surface)
   }
-  const w=canvas.width,h=canvas.height,unit=Math.min(w/1600,h/900);
-  const ease=(a,b)=>{let u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u)};
-  const home=t>=13,wide=ease(6,11),reveal=ease(15,21),end=ease(22,26.8);
-  const pull=home?ease(19.2,24.1):ease(1,6.8);
-  const x=home?(-1540+1220*reveal)*(1-end):(-410+280*pull)*(1-wide);
-  const y=home?(146-201*reveal)*(1-end):-36+60*wide;
-  const r=home? (96+97*reveal+66*end+1200*end**12):168+64*pull-179*wide;
-  camera(w,h,unit,t,home?1900+t*60:t*46,home?-900+t*18:0,0,home?0:2);
-  singularity(x,y,0,r,2,t,t*.72+pull*2.7,0xf88a65);
-  const bx=home?85+331*reveal-428*pull:480-370*pull;
-  const by=home?-200+266*reveal-106*pull:65-110*pull;
-  const size=home?645-496*reveal:286-11*t;
-  const radius=size*(1-pull**2);
-  if(pull<1){
-   hero(bx,by,1,radius,home?1:2,home?0x268fea:0xff892b,0,home?(t-16)*.046:t*.24,0,1+pull*.19,1-pull*.27,1,home?-2:-1,pull);
-   glow(bx,by,2,radius*(home?1.64:3),home?0x2d98ff:0xff8a30,home?.24:1.02)
-  }
-  // Differential orbital speeds carry the ejecta along tightly wound streams.
-  const flow=home?ease(18.9,22)*(1-ease(24,25.9)):ease(.2,3)*(1-ease(6.6,8.5));
-  if(flow>0)for(let i=0;i<1250;i++){
-   const k=i*.618034%1,q=(k+t*(.24+.04*sin(i)))%1;
-   const lane=sin(i*71.7),d=1-q,s=sin(i*3.1+t);
-   const dx=bx-x-radius*(.68-1.42*pull),dy=by-y;
-   const a=Math.atan2(dy,dx)*d-q*q*(5.45+.32*lane)+.09*lane+.035*s;
-   const distance=Math.max(1.04*r,Math.hypot(dx,dy))*d*d+r*(1-d*d)*(.98+.46*d)+lane*(.096*r+.14*radius*d);
-   const u=x+distance*cos(a);
-   const v=y+distance*sin(a)+radius*d*d*lane*.28;
-   const fade=Math.min(1,Math.max(0,(Math.hypot(u-x,v-y)/r-1)*7));
-   const z=8+q*29+s*6,b=flow*Math.min(1,d*6,q*12)*fade;
-   const col=q>.57?0xff994a:home?(i%4?0x89b2cd:0xe6fcff):0xffc15a;
-   if(i%5===0&&b>0)stone(u,v,z,(1.6+i%7)*b,4,col,t,i,a,.7,1.8,.78,.28);
-   glow(u,v,z,3+9*(i%9)/9,col,b*.55)
-  }
-  // Foreground debris crosses the camera independently of the star field.
-  for(let i=0;i<154;i++){
-   const a=i*9.41+t*(.035+i%4*.011),d=1.99+2.6*(i*.719%1);
-   const z=sin(a)*r*.77;
-   const u=x+r*cos(a)*d,v=y+.27*(u-x)+z*1.35+sin(i*48)*r*.53;
-   if(z>0&&Math.hypot(u-x,v-y)<r*1.15)continue;
-   if(r<400)stone(u,v,z,r*(.006+.045*(i%11/11)**4),4,0x737893,t*.3+i,a,i,1.4,1,.76)
-  }
-  if(!home&&wide>.01){
-   // Compress the orbit radii and exaggerate small worlds for readability.
-   // Ordered by distance from the central remnant, not current ephemerides.
-   const planets=[
-    [-112,88,  9,0xa69b90,.01], // Mercury
-    [ 155,-105,17,0xf6d391,.04], // Venus
-    [-227,-128,20,0x4c9ced,.41], // Earth
-    [ 268,144,12,0xc35d37,.44], // Mars
-    [-394,165,94,0xecd2ad,.05], // Jupiter
-    [ 444,-163,79,0xdac198,.47], // Saturn
-    [-580,-164,40,0x97e2e4,1.71], // Uranus
-    [ 648,139,38,0x345edb,.49] // Neptune
-   ];
-   for(let i=0;i<planets.length;i++){
-    const [u,v,size,color,tilt]=planets[i];
-    const a=(t-11)*.047/(1+.38*i);
-    const px=x+(u*cos(a)-v*sin(a))/wide,py=y+(v*cos(a)+u*sin(a))/wide;
-    const rad=size*wide;
-    sphere(px,py,0,rad,1,color,0,i===2?-.4:(t-11)*.088,tilt,1,1,1,10+i,Math.atan2(-v,-u)+a);
-    if(i===5)rings(px,py,0,rad*1.12,3,0xe3cca8,.34,0,.32,1,1,1,15);
-    if(i===2)sphere(px+31*wide,py+13*wide,0,4.7*wide,4,0xa7a29c,0,t*.12,0);
-    if(i>0)glow(px,py,1,rad*1.58,color,.17)
+  const w=canvas.width,h=canvas.height,unit=Math.min(w/1600,h/870);
+  const scene=lastOrbit(t);
+  const {x,y,r,earth}=scene;
+  camera(w,h,unit,t,earth?610+t*5:t*5,earth?280:0,0,2);
+  singularity(x,y,0,r,2,t,t*.59,earth?0xc591fe:0xff9c59);
+  for(const body of scene.bodies){
+   const {cx,cy,size,front,id}=body;
+   if(front<1.18){
+    hero(cx,cy,1,size,id===-1?2:1,0xffffff,0,0,0,1,1,1,id,front);
+    if(id===-1)glow(cx,cy,0,size*3,0xff821f,.8*(1-body.progress));
    }
-  }
-  if(home&&t<21){
-   // The Moon moves along an exterior arc in the same focal plane.
-   // Keep the entire lunar disk outside Earth's projected limb even at perigee.
-   const m=ease(13,20.8),a=3.10-.54*m;
-   const lunar=size*.272,orbit=size*1.57+42+1460*ease(18.6,21);
-   sphere(bx+orbit*cos(a),by+orbit*sin(a),1,lunar,4,0xa8a39c,.3,t*.045,.3,1,1,1,19)
+   debris(scene,body,(u,v,scale,q,i,heat,angle)=>{
+    const col=id===-1?(i%4?0xff962d:0xffdd85):heat>.79?0xffba63:heat>.54?0xd77545:id===-2?[0x90b9eb,0x75889e,0x526378,0xb7bdc3,0x977965][i%5]:0xaba8b4;
+    if(id!==-1&&i%3===0)stone(u,v,2,scale*(i%17===0?2.25:1.21),4,col,t+i,angle,t*.6+i,.62+i%7*.19,.39+i%3*.32,.7+i%5*.14,24);
+    glow(u,v,3,scale*(id===-1?3.15:2.1),col,id===-1?.24:.12+.14*heat);
+    if(id===-1&&i%3===0)glow(u,v,4,scale*1.05,heat>.5?0xffefc8:0xe6f5ff,.8)
+   });
   }
   flush()
  }

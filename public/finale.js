@@ -5,9 +5,8 @@ const lastSun=(()=>{
  let active=null;
  const film=$('finalFilm'),wrap=$('cinema'),skip=$('skipFilm'),play=$('playFilm');
  const labels=[
-  ['lastTitle',.35,4.35],['systemTitle',9.15,12.95],['earthTitle',13.28,17.4],
-  ['promise',17.5,22.95],['tally',23.3,31.9],['complete',25.3,31.9],
-  ['silence',27.3,31.9],['endMark',32.25,36]
+  ['earthTitle',12.15,16.3],
+  ['silence',26.55,31.75],['consequence',28.86,31.75],['endMark',32,35.35]
  ];
  function position(){
   if(!active?.native)return film.currentTime;
@@ -18,7 +17,9 @@ const lastSun=(()=>{
   const time=position();
   if(active.native){
    if(time<27&&space.finale)space.finale(time);
-   const fade=clamp((time-26)/.85,0,1);
+   const fade=Math.max(clamp((time-25.52)/.91,0,1),clamp(1-Math.abs(time-11.2)/.78,0,1));
+   if(time>=35.35&&time<36&&active.playing)wrap.classList.add('blackout');else wrap.classList.remove('blackout');
+
    wrap.style.backgroundColor='rgba(0,0,0,'+fade+')';
    if(time===36&&active.playing){
     active.offset=36;active.playing=false;
@@ -28,7 +29,7 @@ const lastSun=(()=>{
    }
   }
   for(const [id,start,end] of labels){
-   const el=$(id),q=clamp(Math.min((time-start)/.78,(end-time)/.7),0,1);
+   const el=$(id),q=clamp(Math.min((time-start)/.78,(end-time)/(id==='endMark'?1.13:.7)),0,1);
    el.style.opacity=q*q*(3-2*q)
   }
   if(active?.preview){
@@ -46,8 +47,9 @@ const lastSun=(()=>{
    $('toggleFilm').textContent='Pause';
    soundtrack.film(true,active.offset);return
   }
+  soundtrack.film(true,film.currentTime);
   film.play().catch(()=>{
-   if(active===session&&!document.hidden)play.hidden=false
+   if(active===session&&!document.hidden){soundtrack.film(false);play.hidden=false}
   })
  }
  function exit(){
@@ -56,7 +58,7 @@ const lastSun=(()=>{
   if(active.native){
    c.clearRect?.(0,0,canvas.width,canvas.height);
    $('overlay').hidden=false;wrap.style.backgroundColor='';
-   wrap.classList.remove('native');film.hidden=false
+   wrap.classList.remove('native','blackout');film.hidden=false
   }
   active=null;film.pause();wrap.hidden=true;skip.hidden=true;
   $('sound').hidden=false;
@@ -127,7 +129,7 @@ const lastSun=(()=>{
    if(!film.paused)soundtrack.film(true,film.currentTime);
    draw()
   };
-  play.onclick=$('toggleFilm').onclick=()=>{soundtrack.begin();toggle()};
+  play.onclick=$('toggleFilm').onclick=toggle;
   document.addEventListener('visibilitychange',()=>{
    if(!active)return;
    if(document.hidden){active.resume=active.native?active.playing:!film.paused;if(active.resume)toggle()}

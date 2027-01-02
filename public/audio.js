@@ -105,15 +105,18 @@ const soundtrack=(()=>{
   if(show)paint()
  }
  function selectScore(){
-  const url=meta.sectorScore&&!inFilm?'./orbit.mp3':'./horizon.mp3';
+  track.loop=!inFilm;
+  const url=inFilm?'./reckoning.mp3':meta.sectorScore?'./orbit.mp3':'./horizon.mp3';
   if(!track.src?.endsWith(url.slice(1)))track.src=url
  }
  function film(playing,seconds=0){
   if(!playing){track.pause();return}
   inFilm=true;selectScore();
-  track.currentTime=53.8+seconds;begin()
+  track.currentTime=seconds;begin()
  }
  function leaveFilm(){
+  track.pause();
+  if(mode==='over')started=false;
   inFilm=false;selectScore();volume();toggle()
  }
  function init(){

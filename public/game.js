@@ -114,7 +114,7 @@ panel(`<div class="micro">Level ${p.lvl} &nbsp; / &nbsp; +1 core banked</div>
 layer.className='evolve';
 }
 function mutate(j){if(mode!=='choose')return;let i=options[j];if(p.skills[i]>=skills[i][4]){p.hp=min(p.max,p.hp+1);p.energy=24}else p.skills[i]++;if(i===4&&p.max<14){p.max++;p.hp=min(p.max,p.hp+2)}p.inv=1.25;play();tone(500,1000);if(runType===1&&p.lvl===6&&meta.day!==runDate){meta.day=runDate;addCore(4);message('Daily trial complete · +4 cores',gold)}else if(p.lvl%4===0)wake();else message(skills[i][1]+' online',skills[i][3])}
-function pauseRun(){if(mode==='pause'){play();return}if(mode!=='play')return;mode='pause';panel(`<div class="micro">Level ${p.lvl} · ${p.mass} mass · ${earned} ◆</div><h2>Orbit suspended</h2><p>Thrust with WASD, arrows or drag. Release to coast. Brake with X or hold the stick at center. Dash through red ships and suns with Space or the dash button. Dashing also clears nearby bullets. Absorb blue shards and planets to grow.</p><p style="margin-top:16px">${skills.map((s,i)=>p.skills[i]?s[1]+' '+p.skills[i]:'').filter(Boolean).join(' · ')||'No mutations yet'}</p><div class="buttons"><button class="primary" onclick="play()">Resume</button><button onclick="finish(false)">End run</button></div>`)}
+function pauseRun(){if(mode==='pause'){play();return}if(mode!=='play')return;mode='pause';panel(`<div class="micro">Level ${p.lvl} · ${p.mass} mass · ${earned} ◆</div><h2>Orbit suspended</h2><p>Thrust with WASD, arrows or drag. Release to coast. Brake with X or hold the stick at center. Dash through red ships and suns with Space or the dash button. Dashing also clears nearby bullets. Absorb blue-marked salvage and planets to grow.</p><p style="margin-top:16px">${skills.map((s,i)=>p.skills[i]?s[1]+' '+p.skills[i]:'').filter(Boolean).join(' · ')||'No mutations yet'}</p><div class="buttons"><button class="primary" onclick="play()">Resume</button><button onclick="finish(false)">End run</button></div>`)}
 function showEnding(preview=false){
  mode='finale';release();space.stopTitle?.();
  $('hud').hidden=true;$('hud').style.display='none';$('pause').style.display='none';layer.hidden=true;
@@ -135,7 +135,7 @@ function finish(win){
  showResults(win)
 }
 function showResults(win){
- mode='over';tone(win?200:250,win?1200:35,.7);panel(`<div class="micro">${phase} suns eaten · +${earned} cores</div><h2>${win?'Galaxy devoured.':'Gravity collapsed.'}</h2><p>Level ${p.lvl} &nbsp; · &nbsp; ${p.mass.toLocaleString()} mass &nbsp; · &nbsp; ${floor(age/60)}m ${floor(age%60)}s</p><p style="margin-top:10px">${kills} ships · ${runRifts} rifts · ${peak} best chain ${p.mass>record?'· Personal best':''}</p><p style="margin-top:15px">${win?'You consumed the last sun. Try a different constellation of powers.':earned?'Your cores are safe. Spend them in the forge before diving back in.':'Dash through attackers. Steering away from a sun makes it chase you.'}</p><div class="buttons"><button class="primary" onclick="start()">New run →</button><button onclick="vault()">Forge · ${meta.cores} ◆</button><button onclick="home()">Title</button></div>`)}
+ mode='over';if(!win)tone(250,35,.7);panel(`<div class="micro">${win?'Flight log':phase+' suns eaten'} · +${earned} cores</div><h2>${win?'End of transmission.':'Gravity collapsed.'}</h2><p>Level ${p.lvl} &nbsp; · &nbsp; ${p.mass.toLocaleString()} mass &nbsp; · &nbsp; ${floor(age/60)}m ${floor(age%60)}s</p><p style="margin-top:10px">${kills} ships · ${runRifts} rifts · ${peak} best chain ${p.mass>record?'· Personal best':''}</p><p style="margin-top:15px">${win?'No signal from Earth.':earned?'Your cores are safe. Spend them in the forge before diving back in.':'Dash through attackers. Steering away from a sun makes it chase you.'}</p><div class="buttons"><button class="primary" onclick="start()">New run →</button><button onclick="vault()">Forge · ${meta.cores} ◆</button><button onclick="home()">Title</button></div>`)}
 function edge(distance){let a=random()*TAU,r=distance||min(W,H)/U/zoom*.63;return [p.x+cos(a)*r,p.y+sin(a)*r]}
 function spawnFood(x,y,type){
 if(x===undefined)[x,y]=edge(rand(max(245,pullRadius()*1.34),R*1.29/zoom));
@@ -280,7 +280,7 @@ collapse={x:e.x,y:e.y,r:e.r,q:0};phase++;meta.suns++;boss=null;shots=[];mines=[]
 if(phase===1)p.skills[0]++;
 if(phase===2)p.skills[5]++;
 p.feed+=60;p.mass+=1000;addCore(5);shake=5;wave(e.x,e.y,490,gold);tone(300,32,1.05,.12,'triangle');
-if(phase===3&&runType!==2){message('THE LAST SUN FALLS',gold,2);return}
+if(phase===3&&runType!==2){$('hud').hidden=true;$('hud').style.display='none';return}
 message(phase===1?'SUN I   /   +1 ORBITAL MOON':phase===2?'SUN II   /   +1 PLASMA CANNON':'Sun consumed · +5 cores',gold,2.4);
 for(let i=0;i<12;i++)spawnFood(e.x+rand(-130,130),e.y+rand(-130,130),0)
  }else{
@@ -437,8 +437,9 @@ function bendShot(f,dt){
 
 function step(dt){
 if(collapse){
+if(phase===3&&runType!==2){collapse=null;finish(true);return}
 p.spin+=dt*4;collapse.q+=dt*.78;shake=2;
-if(collapse.q>=1){collapse=null;shake=6;burst(p.x,p.y,gold,85,360);wave(p.x,p.y,500,mint);tone(75,740,.54,.11);if(phase===3&&runType!==2)finish(true)}
+if(collapse.q>=1){collapse=null;shake=6;burst(p.x,p.y,gold,85,360);wave(p.x,p.y,500,mint);tone(75,740,.54,.11)}
 return
 }
 age+=dt;p.flash=max(0,p.flash-dt);updateRift(dt);notice-=dt;shake=max(0,shake-29*dt);if(notice<=0)$('toast').style.opacity=0;
@@ -768,9 +769,9 @@ if(!f.fall&&hypot(f.vx,f.vy)>82)line(f.x,f.y,f.x-f.vx*.085,f.y-f.vy*.085,"#92eef
 if(f.wreck){glow(f.x,f.y,f.r*2,pink,.65);path([f.x-f.r,f.y+f.r*.6,f.x,f.y-f.r,f.x+f.r,f.y+f.r*.6,f.x,f.y],pink)}
 else if(f.type===1)planet(f.x,f.y,f.r,f.id,-.44+.32*sin(f.seed),f.seed);
 else if(f.type===2){glow(f.x,f.y,28,pink);line(f.x-7,f.y,f.x+7,f.y,'white',4);line(f.x,f.y-7,f.x,f.y+7,'white',4)}
-else{let r=f.r*(1+.1*sin(age*3+f.seed));glow(f.x,f.y,r*3.4,ice,.38);c.save();c.translate(f.x,f.y);c.rotate(f.seed+age*.64);c.scale(r*1.3,r*(1+.22*sin(age+f.seed)));
-const shape=f.id%3;
-path([[-1,-.9,.45,-.92,1,.48,.41,.94,-1,.29],[-1,-.91,-.32,-.49,.86,-.57,.86,.57,-.32,.49,-1,.91],[-1.3,-.24,.98,-.24,.98,.24,.65,.24,.65,1.1,-.36,1.1,-.36,.24,-1.3,.24]][shape],'#c4deea');
+else{let r=f.r*(1+.1*sin(age*3+f.seed));glow(f.x,f.y,r*3.4,ice,.22);c.save();c.translate(f.x,f.y);c.rotate(f.seed+age*.64);c.scale(r*1.3,r*(1+.22*sin(age+f.seed)));
+const shape=floor(f.seed*31)%6;
+path([[-1,-.9,.45,-.92,1,.48,.41,.94,-1,.29],[-1,-.91,-.32,-.49,.86,-.57,.86,.57,-.32,.49,-1,.91],[-1.3,-.24,.98,-.24,.98,.24,.65,.24,.65,1.1,-.36,1.1,-.36,.24,-1.3,.24],[-1,-.4,-.54,-1,.52,-.72,1,.28,.1,.79,-.9,.45],[-1,-.8,-.4,-.8,-.4,.33,1,.33,1,.8,-1,.8],[-1,-.8,1,-.8,1,-.4,-.4,-.4,-.4,.4,1,.4,1,.8,-1,.8]][shape],'#8999a5');
 line(-.86,0,.83,0,'#344861',.32);line(-.27,-.55,-.27,.55,'#86ffff',.34);c.restore()}
 if(f.fall)c.restore();
 }
@@ -791,9 +792,18 @@ if(p.inv>0)ring(p.x,p.y,p.r+9,p.dash>0?mint:'#ffffffa8',2);
 hole(p.x,p.y,horizon);
 
 if(rift){
- glow(rift.x,rift.y,75,gold,.4);ring(rift.x,rift.y,67,gold,2);
- for(let j=0;j<10;j++){let a=age*1.5+j*TAU/10;disk(rift.x+cos(a)*67,rift.y+sin(a)*67,3,gold)}
- path([rift.x,rift.y-22,rift.x+11,rift.y,rift.x,rift.y+22,rift.x-11,rift.y],gold)
+ c.save();c.translate(rift.x,rift.y);c.rotate(-.39);
+ glow(0,0,81,gold,.34);
+ for(let i=-9;i<=9;i++){
+  const y=i*6,x=7*sin(y*.09-age*.36),w=1-i*i/100;
+  for(let side of [-1,1]){
+   const u=x+side*(12+12*w+3*sin(i*7+side));
+   path([u-6*w,y-5,u+4*w,y-7,u+8*w,y+3,u-3*w,y+6],i%3?'#765237':'#986831');
+   line(x+side*9*w,y,7*sin((y+6)*.09-age*.36)+side*9*(1-(i+1)**2/100),y+6,gold,2)
+  }
+  glow(x,y,17,gold,.33)
+ }
+ c.restore();
 }
 c.restore();
 return (x,y)=>[(x+ox)*unit,(y+oy)*unit]

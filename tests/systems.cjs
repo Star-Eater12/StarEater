@@ -71,7 +71,12 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const wins=run('meta.wins');
  run('hurt(boss,boss.hp); for(let j=0;j<160&&mode==="play";j++)step(1/120)');
  assert.equal(run('mode'),'finale');assert.equal(run('meta.wins'),wins+1);
- film.onplaying();assert.equal(mockAudio.currentTime,53.8);
+ film.onplaying();assert.equal(mockAudio.currentTime,0);
+ assert.equal(mockAudio.src,'./reckoning.mp3');assert.equal(mockAudio.loop,false);
+ film.currentTime=28;run('lastSun.draw()');assert.equal(+el('silence').style.opacity,1);
+ assert.equal(+el('consequence').style.opacity,0);
+ film.currentTime=30;run('lastSun.draw()');assert.equal(+el('consequence').style.opacity,1);
+ film.currentTime=34;run('lastSun.draw()');assert.equal(+el('endMark').style.opacity,1);
  film.currentTime=16;run('lastSun.draw()');assert.ok(+el('earthTitle').style.opacity>0);
  film.onended();el('skipFilm').onclick();
  assert.equal(run('mode'),'over');assert.equal(run('meta.wins'),wins+1);
@@ -94,7 +99,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  el('skipFilm').onclick();assert.equal(run('meta.wins'),wins+2);
  run('start();finish(true)');ms+=36100;run('lastSun.draw()');
  assert.equal(run('mode'),'over');assert.equal(run('meta.wins'),wins+3);
- assert.equal(el('overlay').hidden,false);
+ assert.equal(el('overlay').hidden,false);assert.equal(mockAudio.paused,true);
  console.log('The Last Sun, WebGL timeline, replay and video fallback passed.');
  run('start();finish(false);home();feedback()');await tick();
  assert.equal(configRequests,1);assert.equal(initializations,1);
@@ -159,38 +164,40 @@ function testSolarSystem(){
   bufferData(target,data,usage){
    if(usage!==1)return;
    for(let i=0;i<data.length;i+=16){
-    if(data[i+4]===1||data[i+4]===3||data[i+15]===19)
+    if(data[i+4]===1||data[i+4]===2)
       rows.push(data.subarray(i,i+16))
    }
   }
  },{get:(obj,key)=>obj[key]??(()=>true)});
  const cv={getContext:()=>gl,width:1600,height:900};
  const renderer=vm.runInNewContext(source('space')+'\ncreateSpace')(cv);
- renderer.finale(11);
- const planets=rows.filter(b=>b[4]===1);
- assert.deepEqual(planets.map(b=>b[15]),[10,11,12,13,14,15,16,17]);
- assert.deepEqual(rows.filter(b=>b[4]===3).map(b=>b[15]),[15]);
- let previous=0;
- for(const b of planets){
-  const distance=Math.hypot(b[0],b[1]-24);
-  assert.ok(distance>previous);previous=distance
+ function shot(time){
+  rows.length=0;renderer.finale(time);
+  return rows.map(row=>Array.from(row))
  }
+ assert.equal(shot(1)[0][15],-1);
+ assert.equal(shot(10).length,0);
+ const frame=shot(18);
  for(const [w,h] of [[1600,900],[390,844]]){
   cv.width=w;cv.height=h;
-  const camera=Math.max(1.17*h,.71*w)/Math.min(w/1600,h/900);
-  for(let f=13*24;f<21*24;f++){
-   rows.length=0;renderer.finale(f/24);
-   const earth=rows.find(b=>b[15]===-2),moon=rows.find(b=>b[15]===19);
-   // Exact conic bounds of a perspective-projected sphere along the line of centers.
-   const dx=moon[0]-earth[0],dy=moon[1]-earth[1],d=Math.hypot(dx,dy);
-   function limb(b,sign){
-    const z=camera-b[2],r=b[3],u=(b[0]*dx+b[1]*dy)/d;
-    return (u*z+sign*r*Math.sqrt(z*z+u*u-r*r))/(z*z-r*r)
+  let previous;
+  for(let f=270;f<453;f++){
+   const [earth,moon]=shot(f/24);
+   assert.equal(earth[15],-2);assert.equal(moon[15],-3);
+   assert.ok(Math.hypot(moon[0]-earth[0],moon[1]-earth[1])>earth[3]+moon[3]);
+   for(const [i,body] of [earth,moon].entries()){
+    assert.deepEqual(body.slice(12,15),[1,1,1]);
+    if(previous){
+     assert.ok(Math.hypot(body[0]-previous[i][0],body[1]-previous[i][1])<10);
+     assert.ok(body[11]>=previous[i][11])
+    }
    }
-   assert.ok(limb(moon,-1)>limb(earth,1),'Lunar overlap at frame '+f)
+   previous=[earth,moon]
   }
  }
- console.log('Eight planets and 384 projected Moon positions passed.')
+ assert.equal(shot(19).length,1);assert.equal(shot(24).length,0);
+ assert.deepEqual(shot(18),frame);
+ console.log('Continuous orbits, lunar clearance, stripping and seek passed.');
 }
 testSolarSystem();
 
