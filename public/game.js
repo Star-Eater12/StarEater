@@ -580,8 +580,8 @@ requestAnimationFrame(frame)
 }
 if(typeof soundtrack!=='undefined')soundtrack.init();
 if(typeof lastSun!=='undefined')lastSun.init();
-const requestedWorld=typeof location!=='undefined'&&/^#world-([a-f0-9]{8})-(\d{1,3})$/i.exec(location.hash);
-if(requestedWorld)atlas(parseInt(requestedWorld[1],16),Number(requestedWorld[2]));
+const requestedWorld=typeof location!=='undefined'&&worldLink(location.hash);
+if(requestedWorld)atlas(...requestedWorld);
 else if(typeof location!=='undefined'&&location.hash==='#last-sun')showEnding(true);
 else if(typeof location!=='undefined'&&location.hash==='#feedback')feedback();else home();
 requestAnimationFrame(frame);

@@ -238,3 +238,14 @@ vm.runInContext(`
   assert.notEqual(id,worldSpec(7,i-1).id);assert.notEqual(id,worldSpec(7,i-2).id)
  }
 `,context);
+vm.runInContext(`
+ for(const s of ['7','0011AABB','Via Láctea #32 🌌','12345678901234567890123456789012','🪐'.repeat(32)]){
+  assert.ok(validSeed(s));
+  assert.equal(worldLink('#world-'+encodeURIComponent(s)+'-23')[0],s);
+  assert.equal(seedValue(s),seedValue(s))
+ }
+ assert.equal(seedValue('0011AABB'),0x0011aabb);
+ assert.notEqual(seedValue('x'.repeat(31)+'a'),seedValue('x'.repeat(31)+'b'));
+ assert.equal(worldLink('#world-%XX-0'),null);
+ assert.ok(!validSeed('a'.repeat(33))&&!validSeed('  '))
+`,context);

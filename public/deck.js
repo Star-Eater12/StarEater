@@ -131,6 +131,29 @@ function hudUpdate(){
 
 // A dedicated random stream keeps the planet sequence independent of particles,
 // enemy AI, UI timing and combat drops. Seed 0 is a valid system.
+let atlasText='';
+function validSeed(s){
+ return !!s.trim()&&Array.from(s).length<=32&&!/[\u0000-\u001f\u007f]/.test(s)
+}
+function seedValue(s){
+ if(/^[a-f0-9]{1,8}$/i.test(s))return parseInt(s,16)>>>0;
+ let n=2166136261;
+ for(const ch of s)n=Math.imul(n^ch.codePointAt(0),16777619);
+ return worldHash(n,0)
+}
+function worldLink(hash){
+ const m=/^#world-(.{1,640})-(\d{1,3})$/i.exec(hash);
+ if(!m)return null;
+ try{
+  const s=decodeURIComponent(m[1]);
+  if(validSeed(s))return [s,Number(m[2])]
+ }catch{}
+ return null
+}
+function loadSystem(seed,index=0){
+ atlasText=typeof seed==='number'?seedCode(seed):seed;
+ atlasSeed=seedValue(atlasText);setWorld(index)
+}
 let atlasSeed=0,atlasIndex=0,atlasYaw=0,atlasZoom=1;
 function worldHash(seed,index){
  let n=(seed+Math.imul(index+1,0x9e3779b9))>>>0;
@@ -160,27 +183,33 @@ function setWorld(index){
  const {id}=worldSpec(atlasSeed,atlasIndex);
  $('worldNumber').textContent=String(atlasIndex+1).padStart(3,'0')+'   /   '+['Pelagic','Volcanic','Ringed giant','Ice giant','Glacial','Temperate'][id];
  $('worldName').textContent=['Thalassa','Cinder','Aurelia','Nereid','Boreas','Verdant'][id];
- $('worldSeed').value=seedCode(atlasSeed);
+ $('worldSeed').value=atlasText;
+ $('worldSeed').setCustomValidity('');
  $('prevWorld').disabled=!atlasIndex;$('nextWorld').disabled=atlasIndex===999;
- history.replaceState(null,'','#world-'+seedCode(atlasSeed)+'-'+atlasIndex)
+ history.replaceState(null,'','#world-'+encodeURIComponent(atlasText)+'-'+atlasIndex)
 }
 function leaveAtlas(launch){
  history.replaceState(null,'',location.pathname+location.search);
  if(launch){runType=0;build=0;start(atlasSeed,atlasIndex)}else home()
 }
 function atlas(seed=freshSeed(),index=0){
- mode='atlas';atlasSeed=seed;
+ mode='atlas';
  panel(`<div id="orbital" aria-label="Drag to rotate planet"></div>
  <div class="catalog"><div class="micro" id="worldNumber"></div>
  <h2 id="worldName"></h2>
- <div class="selector"><button id="prevWorld" aria-label="Previous planet" onclick="setWorld(atlasIndex-1)">←</button><button onclick="atlasSeed=freshSeed();setWorld(0)">New system</button><button id="nextWorld" aria-label="Next planet" onclick="setWorld(atlasIndex+1)">→</button></div>
- <label class="micro" for="worldSeed">System seed</label>
- <form id="openSeed"><input id="worldSeed" spellcheck="false" autocomplete="off" maxlength="8" pattern="[A-Fa-f0-9]{1,8}" required title="Enter 1–8 hexadecimal digits"><button>Load</button></form>
+ <div class="selector"><button id="prevWorld" aria-label="Previous planet" onclick="setWorld(atlasIndex-1)">←</button><button onclick="loadSystem(freshSeed())">New system</button><button id="nextWorld" aria-label="Next planet" onclick="setWorld(atlasIndex+1)">→</button></div>
+ <label class="micro" for="worldSeed">System seed · 1–32 characters</label>
+ <form id="openSeed"><input id="worldSeed" spellcheck="false" autocomplete="off" autocapitalize="off" required title="Enter 1–32 characters"><button>Load</button></form>
  <p>Drag to rotate. Share the page link to revisit this planet.</p>
  <button class="primary" onclick="leaveAtlas(true)">Launch expedition ${icon('go')}</button>
  <button class="link" onclick="leaveAtlas(false)">Back to menu</button></div>`);
- layer.className='observatory';setWorld(index);
- $('openSeed').onsubmit=e=>{e.preventDefault();atlasSeed=parseInt($('worldSeed').value,16)>>>0;setWorld(0)};
+ layer.className='observatory';loadSystem(seed,index);
+ const input=$('worldSeed');
+ input.oninput=()=>input.setCustomValidity(validSeed(input.value)?'':'Enter 1–32 characters, including at least one non-space character.');
+ $('openSeed').onsubmit=e=>{
+  e.preventDefault();input.oninput();
+  if(input.reportValidity())loadSystem(input.value)
+ };
  const area=$('orbital');
  let lastX=0;
  area.onpointerdown=e=>{lastX=e.clientX;area.setPointerCapture(e.pointerId)};
