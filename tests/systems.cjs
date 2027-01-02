@@ -180,10 +180,15 @@ function testSolarSystem(){
  const frame=shot(18);
  for(const [w,h] of [[1600,900],[390,844]]){
   cv.width=w;cv.height=h;
-  let previous;
+  let previous,firstAngle,angle;
   for(let f=270;f<453;f++){
    const [earth,moon]=shot(f/24);
    assert.equal(earth[15],-2);assert.equal(moon[15],-3);
+   const next=Math.atan2(moon[1]-earth[1],moon[0]-earth[0]);
+   if(previous)assert.ok(next<angle&&angle-next<.006,'Lunar motion must be continuous');
+   else firstAngle=next;
+   angle=next;
+   assert.ok(Math.abs(moon[0])+moon[3]<800&&Math.abs(moon[1])+moon[3]<435,'Moon outside frame');
    assert.ok(Math.hypot(moon[0]-earth[0],moon[1]-earth[1])>earth[3]+moon[3]);
    for(const [i,body] of [earth,moon].entries()){
     assert.deepEqual(body.slice(12,15),[1,1,1]);
@@ -194,6 +199,7 @@ function testSolarSystem(){
    }
    previous=[earth,moon]
   }
+  assert.ok(firstAngle-angle>.6,'The Moon should trace a visible arc');
  }
  assert.equal(shot(19).length,1);assert.equal(shot(24).length,0);
  assert.deepEqual(shot(18),frame);

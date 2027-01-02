@@ -250,10 +250,50 @@ function createSpace(canvas){
   light+=emit*(id==1.?1.:1.-smoothstep(-.3,.14,sun));
   return light;
  }
+ // Sample a rotating sphere about a tilted axis. Keep the release front
+ // in camera space so surface motion never pulls detached matter back.
+ vec3 longitude(vec3 p,float angle,float tilt){
+  p.xy=rotate2(-tilt)*p.xy;
+  p.xz=rotate2(angle)*p.xz;
+  p.xy=rotate2(tilt)*p.xy;
+  return p;
+ }
+ float craters(vec2 p,vec2 light){
+  vec2 id=floor(p);
+  vec2 d=fract(p)-.5-.29*(vec2(hash(id),hash(id+41.))-.5);
+  float r=length(d)/(.09+.26*hash(id+16.));
+  float wall=smoothstep(.35,.91,r)*(1.-smoothstep(.91,1.14,r));
+  float rim=smoothstep(.95,1.08,r)*(1.-smoothstep(1.08,1.32,r));
+  return (rim-wall)*dot(d,light)*2.1-.12*(1.-smoothstep(.66,1.,r));
+ }
  void main(){
   vec2 uv=localPos.xy;float r=length(uv);
   if(kind==0.){outColor=vec4(sky(uv),1.);return;}
   if(kind==6.){if(r>1.)discard;outColor=singularity(uv*3.75);return;}
+  if(kind==11.){
+   // Limb emission and rising threads of gas outside the photosphere.
+   vec2 radial=uv*1.35;
+   float h=length(radial)-1.;
+   if(h<-.004||h>.35)discard;
+   vec2 axis=normalize(radial);
+   float t=frame.x;
+   float edge=axis.x+.075*sin(axis.y*17.)+.038*sin(axis.y*53.);
+   float visible=smoothstep(-.032,.045,edge-tint.a);
+   float curl=fb(axis*9.+vec2(.31*t,4.*h-.67*t));
+   vec2 p=rotate2(.035*t+.14*h+curl*.076)*axis;
+   float stream=fb(p*79.+h*6.-t*.62);
+   float corona=exp(-max(h,0.)*(12.+28.*(1.-curl)))*(.22+1.6*stream);
+   float loop=0.;
+   for(int i=0;i<5;i++){
+    float j=float(i),angle=.51+1.33*j+.49*sin(j*9.17)-.064*t;
+    vec2 local=rotate2(-angle)*axis;
+    float rise=.024+.136*(.5+.5*sin(j*7.9+t*(.65+.09*j)));
+    float band=h-rise*(1.-pow(min(1.,abs(local.y)/(.086+.034*cos(j*4.))),2.))+.065*(curl-.5);
+    loop+=smoothstep(.991,.998,local.x)*exp(-abs(band)*121.)*(.1+.88*stream)*smoothstep(.01,.079,rise);
+   }
+   vec3 c=vec3(1.,.38,.064)*(corona+loop)+vec3(1.,.68,.22)*exp(-max(0.,h)*109.);
+   outColor=vec4(c*visible*(1.-smoothstep(.21,.35,h)),0.);return;
+  }
   if(kind==10.){
    // A narrow tear, with two independently moving layers of heated gas.
    vec2 q=rotate2(-.39)*uv;
@@ -296,27 +336,51 @@ function createSpace(canvas){
     float gap=boundary-tint.a;
     if(gap<0.)discard;
     if(seed==-1.){
-     vec2 cell=xy*6.+frame.x*vec2(.021,-.015);
-     float swirl=fb(cell+vec2(fb(cell*1.6),fb(cell*2.7))*2.4);
-     float hot=fb(cell*5.+swirl*6.+frame.x*.12);
-     float flux=clamp(.24*grain+.42*hot+.55*swirl,0.,1.);
-     col=mix(vec3(.58,.095,.013),vec3(1.6,1.12,.51),smoothstep(.24,.8,flux));
-     col+=vec3(.99,.48,.12)*pow(rim,5.);
+     float t=frame.x;
+     vec3 sun=longitude(surface,t*(.164-.044*surface.y*surface.y),-.21);
+     float region=terrain(sun*3.5+7.);
+     vec3 drift=vec3(region,field(sun*6.+t*.22),field(sun*7.-t*.16))-.5;
+     float flow=terrain(8.*sun+2.7*drift+.08*t);
+     float cells=terrain(sun*43.+drift*4.+flow*2.-t*.37);
+     float granules=field(sun*154.+cells*1.7+t*.62);
+     float spots=1.-smoothstep(.23,.36,.78*region+.22*flow);
+     float heat=.32*region+.39*flow+.21*cells+.08*granules;
+     col=mix(vec3(.58,.099,.009),vec3(1.55,1.16,.52),smoothstep(.24,.76,heat));
+     col*=1.-.75*spots;
+     col*=.59+.47*pow(surface.z,.58);
+     col+=vec3(1.,.46,.08)*pow(rim,5.);
     }else if(seed==-2.){
-     vec2 coord=rotate2(.014*(frame.x-14.))*xy;
-     vec3 atlas=texture(terra,coord*vec2(.488,-.488)+.5).rgb;
+     float t=frame.x-12.;
+     vec3 globe=longitude(surface,-.079*t,.31);
+     // The photographic plate covers one hemisphere. Its far limb rolls
+     // away into shadow as the Earth turns, with separate upper winds.
+     vec3 atlas=texture(terra,globe.xy*vec2(.488,-.488)+.5).rgb;
      float dusk=smoothstep(13.,20.,frame.x);
-     float day=smoothstep(-.36,.62,dot(surface,normalize(vec3(-.84,.54,.42-.82*dusk))));
-     vec3 albedo=mix(vec3(.012,.065,.16),atlas,step(.001,length(atlas)));
+     vec3 light=normalize(vec3(-.84,.54-.22*dusk,.53-.94*dusk));
+     float incidence=dot(surface,light);
+     float day=smoothstep(-.22,.58,incidence);
+     vec3 albedo=mix(vec3(.009,.036,.088),atlas,smoothstep(.0,.11,globe.z));
      float sea=smoothstep(.04,.2,atlas.b-atlas.r);
-     float sun=pow(max(0.,dot(surface,normalize(vec3(-.56,.31,.81)))),80.);
-     col=albedo*(.46+.76*day)*(1.-.44*dusk)+vec3(.87,.86,.75)*sun*sea*.38*(1.-dusk);
+     float glint=pow(max(0.,dot(surface,normalize(light+vec3(0.,0.,1.)))),62.);
+     vec3 wind=longitude(globe,-t*(.023+.019*cos(9.*globe.y)),.31);
+     vec3 air=wind*vec3(5.,8.,5.);
+     float weather=terrain(air+terrain(air*.85+t*.037)*2.4);
+     float cloud=smoothstep(.53,.73,weather)*(.48+.52*field(air*8.));
+     col=mix(albedo,vec3(.87,.93,.97),cloud*.63)*(.17+1.02*day)*(1.-.41*dusk);
+     col+=vec3(.87,.86,.75)*glint*sea*.34*(1.-dusk);
      col+=vec3(.1,.42,.9)*(.035+pow(rim,3.)*.8)*(.24+.87*day);
      col+=vec3(.55,.83,1.)*pow(rim,10.)*(.25+.75*day);
     }else{
-     float maria=fb(xy*4.+grain*.4);
-     float day=max(0.,dot(surface,normalize(vec3(-.89,.31,.27))));
-     col=vec3(.86,.85,.82)*(.34+.37*grain+.55*maria)*(.06+day);
+     float t=frame.x-12.;
+     vec3 moon=longitude(surface,.069*t,-.22);
+     float maria=smoothstep(.33,.56,terrain(moon*3.6+5.));
+     float dust=terrain(moon*31.);
+     vec3 light=normalize(vec3(-.89,.44-.05*t,.49-.096*t));
+     vec2 ground=moon.xy/(1.+moon.z);
+     float relief=craters(ground*8.,light.xy)+.57*craters(ground*23.,light.xy);
+     float day=max(0.,dot(surface,light)+.42*relief+.16*(dust-.5));
+     col=vec3(.88,.86,.82)*(.31+.35*maria+.41*dust+.29*relief)*(.045+pow(day,.72));
+     col+=vec3(.028,.052,.095)*max(0.,surface.x);
     }
     col+=vec3(1.,.4,.09)*exp(-gap*56.)*(.6+grain);
     outColor=vec4(col,1.);return;
@@ -801,8 +865,8 @@ function lastOrbit(t){
   const size=627-456*pan;
   add(-2,cx,cy,size,19.65,23.72,2.23);
   // A slow arc across the dark side. The Moon is stripped first.
-  const a=2.88-.29*pan;
-  add(-3,cx+(1.54*size+119)*Math.cos(a),cy+(1.54*size+119)*Math.sin(a),size*.234,17.55,18.86,1.55)
+  const a=3.12-.094*(t-11.2);
+  add(-3,cx+(1.44*size+119)*Math.cos(a),cy+(1.44*size+119)*Math.sin(a),size*.234,17.55,18.86,1.55)
  }
  return {t,x,y,r,bodies,earth}
 }
@@ -857,7 +921,10 @@ function debris(scene,body,emit,stride=1){
    const {cx,cy,size,front,id}=body;
    if(front<1.18){
     hero(cx,cy,1,size,id===-1?2:1,0xffffff,0,0,0,1,1,1,id,front);
-    if(id===-1)glow(cx,cy,0,size*3,0xff821f,.8*(1-body.progress));
+    if(id===-1){
+     light(cx,cy,0,size*1.35,11,0xff821f,0,0,0,1,1,1,0,front);
+     glow(cx,cy,0,size*3,0xff821f,.52*(1-body.progress))
+    }
    }
    debris(scene,body,(u,v,scale,q,i,heat,angle)=>{
     const col=id===-1?(i%4?0xff962d:0xffdd85):heat>.79?0xffba63:heat>.54?0xd77545:id===-2?[0x90b9eb,0x75889e,0x526378,0xb7bdc3,0x977965][i%5]:0xaba8b4;
