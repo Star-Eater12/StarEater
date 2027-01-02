@@ -78,7 +78,7 @@ food=[];enemies=[];shots=[];fx=[];lasers=[];boss=null;age=0;enemyTime=3.6;bonus=
 initRun();
 p.worldSeed=runType===1?Number(runDate.replace(/-/g,'')):systemSeed>>>0;
 p.worldIndex=runType===1?0:firstPlanet;
-const sky=worldSpec(p.worldSeed,p.worldIndex);
+const sky=worldSpec(p.worldSeed,p.worldIndex+1);
 p.skyClass=sky.id;p.skySeed=sky.seed;
 // Preserve the opening tutorial, then vary the order of later patrols.
 p.patrols=patrols.map((list,i)=>{
@@ -705,13 +705,26 @@ if(e.fire<.55)ring(0,0,r+max(0,e.fire)*74,'#ff477a',4)
 }else{
 c.rotate(e.a||0);glow(0,0,r*2.5,roster[e.kind][2],.42);
 const sprite=silhouettes.indexOf(e.kind);
-if(ships?.naturalWidth&&sprite>=0){
+if(e.kind==='gunner'){
+ ring(0,0,r*1.54,'#ff5478',1.6);
+ if(e.fire<.5)line(0,0,290,0,'#ff668b99',1.5);
+ c.save();c.scale(r,r);
+ path([-1,-.6,.38,-.6,.7,0,.38,.6,-1,.6],'#354257');
+ for(let s of [-1,1]){
+  c.scale(1,s);
+  line(.25,.57,1.3,.57,'#c7d7e4',.24);
+  line(1.16,.57,1.33,.57,e.fire<.48?'#fff5bf':'#ff751f',.28);
+  path([-1.07,.42,-.98,1.05,-.36,1.21,.56,.73,.36,.33],'#ed3832');
+  line(-.94,.88,.29,.59,'#ff9369',.09);
+  line(-1.07,.42,-1.07,.77,'#ffb465',.13);
+  c.scale(1,s)
+ }
+ path([-.88,-.24,-.88,.24,.45,.16,.45,-.16],'#9c192b');
+ line(.02,0,.37,0,'#ffedab',.23);c.restore()
+}else if(ships?.naturalWidth&&sprite>=0){
  const size=r*128/26;
  if(e.kind==='weaver')c.rotate(age*1.7);
- if(e.kind==='gunner'){
-  ring(0,0,r*1.43,'#ff9b72',1.5);
-  if(e.fire<.5)line(0,0,290,0,'#ff668b99',1.5)
- }
+
  c.drawImage(ships,sprite*128,0,128,128,-size/2,-size/2,size,size)
 }else{
 c.scale(r/18,r/18);
@@ -721,7 +734,7 @@ if(e.kind==='lancer'){path([35,0,-12,6,-12,-6],'#ffb53d');line(0,0,27,0,'#fff4d8
 if(e.kind==='carrier')for(const s of [-1,1]){disk(0,s*13,8,'#da5857');ring(0,s*13,6,'#ffe4b9',2)}
 if(e.kind==='weaver'){c.rotate(age*2);for(let i=0;i<4;i++){c.rotate(TAU/4);path([0,-6,9,-14,0,-25,-7,-13],'#eb85ff')}}
 if(e.kind==='warden')path([17,-21,25,-15,25,15,17,21,9,0],'#ffd278');
-if(e.kind==='gunner'){ring(0,0,20,'#ff9b72',2);if(e.fire<.5)line(0,0,330,0,'#ff668b66',1.5)}
+
 }
 }
 if(e.flash>0)disk(0,0,r,'#ffffffaa');c.restore()
@@ -755,7 +768,10 @@ if(!f.fall&&hypot(f.vx,f.vy)>82)line(f.x,f.y,f.x-f.vx*.085,f.y-f.vy*.085,"#92eef
 if(f.wreck){glow(f.x,f.y,f.r*2,pink,.65);path([f.x-f.r,f.y+f.r*.6,f.x,f.y-f.r,f.x+f.r,f.y+f.r*.6,f.x,f.y],pink)}
 else if(f.type===1)planet(f.x,f.y,f.r,f.id,-.44+.32*sin(f.seed),f.seed);
 else if(f.type===2){glow(f.x,f.y,28,pink);line(f.x-7,f.y,f.x+7,f.y,'white',4);line(f.x,f.y-7,f.x,f.y+7,'white',4)}
-else{let r=f.r*(1+.1*sin(age*3+f.seed));glow(f.x,f.y,r*3.4,ice,.38);c.save();c.translate(f.x,f.y);c.rotate(f.seed+age*.64);path([0,-r*1.35,r,0,0,r*1.35,-r,0],ice);path([0,-r*1.35,0,r*1.35,-r,0],'#ecffff');c.restore()}
+else{let r=f.r*(1+.1*sin(age*3+f.seed));glow(f.x,f.y,r*3.4,ice,.38);c.save();c.translate(f.x,f.y);c.rotate(f.seed+age*.64);c.scale(r*1.3,r*(1+.22*sin(age+f.seed)));
+const shape=f.id%3;
+path([[-1,-.9,.45,-.92,1,.48,.41,.94,-1,.29],[-1,-.91,-.32,-.49,.86,-.57,.86,.57,-.32,.49,-1,.91],[-1.3,-.24,.98,-.24,.98,.24,.65,.24,.65,1.1,-.36,1.1,-.36,.24,-1.3,.24]][shape],'#c4deea');
+line(-.86,0,.83,0,'#344861',.32);line(-.27,-.55,-.27,.55,'#86ffff',.34);c.restore()}
 if(f.fall)c.restore();
 }
 for(let e of enemies)enemyArt(e);
@@ -788,3 +804,4 @@ function observe(w,h,t,id,variant,yaw,zoom){
 }
 return {title:titleArt,stopTitle,game:render,observe}
 }
+

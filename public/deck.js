@@ -52,8 +52,9 @@ function home(){
  <strong>${daily?'Daily anomaly':name}</strong><p>${daily?dailyTask:ok?desc:req+' to unlock.'}</p></div>
  ${daily?'':'<button aria-label="Previous core" onclick="rotateBuild(-1)">'+icon('back')+'</button><button aria-label="Next core" onclick="rotateBuild(1)">'+icon('next')+'</button>'}</div>
  <button class="primary launch" onclick="start()" ${ok?'':'disabled'}>${icon('go')}${ok?['Launch expedition','Start daily trial','Start endless'][runType]:'Core locked'}<kbd>Enter ${icon('enter')}</kbd></button>
+ <button class="seedPreview" onclick="atlas()">${icon('planet')}Preview planet by seed</button>
  </div>
- <nav><button onclick="atlas()">${icon('planet')}Worlds</button><button onclick="vault()">${icon('forge')}Forge</button><button onclick="logbook()">${icon('log')}Flight log</button><button onclick="guide()">${icon('controls')}Controls</button><button onclick="feedback()">${icon('feedback')}Send an idea</button></nav>`,true)
+ <nav><button onclick="vault()">${icon('forge')}Forge</button><button onclick="logbook()">${icon('log')}Flight log</button><button onclick="guide()">${icon('controls')}Controls</button><button onclick="feedback()">${icon('feedback')}Send an idea</button></nav>`,true)
 }
 function logbook(){
  mode='log';
@@ -131,12 +132,26 @@ function hudUpdate(){
 // A dedicated random stream keeps the planet sequence independent of particles,
 // enemy AI, UI timing and combat drops. Seed 0 is a valid system.
 let atlasSeed=0,atlasIndex=0,atlasYaw=0,atlasZoom=1;
-function worldSpec(seed,index){
+function worldHash(seed,index){
  let n=(seed+Math.imul(index+1,0x9e3779b9))>>>0;
  n=Math.imul(n^(n>>>16),0x7feb352d);
  n=Math.imul(n^(n>>>15),0x846ca68b);
  n=(n^(n>>>16))>>>0;
- return {id:n%6,seed:TAU*(n/4294967296),r:12+((n>>>8)%901)/100}
+ return n
+}
+const worldSequence={seed:null,types:[]};
+function worldSpec(seed,index){
+ if(worldSequence.seed!==seed){worldSequence.seed=seed;worldSequence.types=[]}
+ const types=worldSequence.types;
+ while(types.length<=index){
+  const n=worldHash(seed,types.length);
+  let id=n%6;
+  // Resolve repeats deterministically, even after jumping directly to a seed URL.
+  while(types.slice(-2).includes(id))id=(id+5)%6;
+  types.push(id)
+ }
+ const n=worldHash(seed,index);
+ return {id:types[index],seed:TAU*(n/4294967296),r:12+((n>>>8)%901)/100}
 }
 const seedCode=n=>n.toString(16).padStart(8,'0').toUpperCase();
 function freshSeed(){return Math.floor(Math.random()*4294967296)}

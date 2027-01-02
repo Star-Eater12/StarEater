@@ -6,7 +6,8 @@ const lastSun=(()=>{
  const film=$('finalFilm'),wrap=$('cinema'),skip=$('skipFilm'),play=$('playFilm');
  const labels=[
   ['lastTitle',.35,4.35],['systemTitle',9.15,12.95],['earthTitle',13.28,17.4],
-  ['silence',26.95,30.5],['endMark',30.35,36]
+  ['promise',17.5,22.95],['tally',23.3,31.9],['complete',25.3,31.9],
+  ['silence',27.3,31.9],['endMark',32.25,36]
  ];
  function position(){
   if(!active?.native)return film.currentTime;

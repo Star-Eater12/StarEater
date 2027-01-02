@@ -142,6 +142,7 @@ const gl = new Proxy({
   getShaderParameter: () => true
 }, { get: (obj, key) => obj[key] ?? noop });
 context.gl = gl;
+context.atob=atob;vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/fleet.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/space.js'), 'utf8'), context);
 vm.runInContext('start(); food=[]; age=3; p.inv=0; rift=null;', context);
 let shadow, pitch;
@@ -227,3 +228,13 @@ vm.runInContext(`
  runType=1;start();assert.equal(perk(3),0);assert.equal(p.max,5);
 `,oldSave);
 console.log('Eclipse save migration and tidal growth passed.');
+vm.runInContext(`
+ start();space=glSpace;
+ Object.keys(roster).forEach((name,i)=>spawnEnemy(name,[175,i*42]));
+ for(let id=0;id<3;id++)food.push({x:100,y:100,type:0,id,seed:1,r:6,vx:0,vy:0});
+ render();space.finale(19);space.finale(22);
+ for(let i=2;i<1000;i++){
+  const id=worldSpec(7,i).id;
+  assert.notEqual(id,worldSpec(7,i-1).id);assert.notEqual(id,worldSpec(7,i-2).id)
+ }
+`,context);
